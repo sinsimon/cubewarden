@@ -106,10 +106,11 @@ so an average there reads "no data" and `wrarch>=2` matches nothing.
 a pack, of the Premier Draft picks that took the card, from the set's public draft data archive (CC BY 4.0). Lower =
 picked earlier; `ataPicks` says how many picks it rests on. It reads what drafters took, not how well the card won.
 Sets without a draft data archive have none. Filter or sort on it: `ata<=3`, `--sort ata` (earliest first).
-Win-rate cells carry a small ⚠ when the value rests on fewer than 200 games, or when the card's GIH WR is 3 or more
+Win-rate cells carry a small ⚠ when the value rests on fewer than 200 games, or when the card's GIH WR is 4 or more
 points away from what its ATA predicts (per set, a straight line of GIH WR on ATA over cards with 500+ games and 500+
-picks; the gap is `ataResidual`): a card picked later than its WR suggests may have an inflated WR (only drafters in its
-lane take it); one picked earlier may be taken on hype and played in decks that don't use it.
+picks; the gap is `ataResidual`). 4+ points above, for a card taken after pick 3: picked later than its WR suggests, so
+its WR may be inflated (only drafters in its lane take it); a first-to-third pick cannot be picked earlier and is never
+flagged so. 4+ points below: picked earlier than its WR suggests (taken on hype, played in decks that don't use it).
 
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall
 query>"`). Win rates are optional: `--winrates <file>` reads precomputed win rates, `--winrates 17lands` reads 17Lands'

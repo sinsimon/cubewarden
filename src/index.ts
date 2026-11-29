@@ -29,5 +29,5 @@ export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./re
 export { SYNTAX_HELP } from "./syntax-help.ts";
 export { chordBadgeT, enemyLabel, fitLines, type ChordLabel, type StarGeometry } from "./star.ts";
 export { cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
-export { ATA_RESIDUAL_FLAG, WR_LOW_GAMES, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
+export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
 export { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrInArchetype, type ArchetypeWr, type RankedArchetypeWr } from "./archetype-wr.ts";

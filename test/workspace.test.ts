@@ -167,9 +167,11 @@ describe("ATA (17Lands average pick when taken)", () => {
     expect(r.cards[0]).toMatchObject({ ata: 1.9, ataPicks: 1500 });
   });
   it("search cards carry ataResidual and their win-rate warnings", () => {
-    const p = { ...pool, W4: { ...pool.W4, wrRaw: 0.5, games: 3000, ataResidual: -4.5 } };
+    const p = { ...pool, W4: { ...pool.W4, wrRaw: 0.5, games: 3000, ataResidual: -4.5 }, W5: { ...pool.W5, wrRaw: 0.66, games: 3000, ataResidual: 5 } };
     expect(createWorkspace(project(), p).search("c=w", { respectCubeRules: false, sort: "ata" }).cards.find((c) => c.id === "W4"))
       .toMatchObject({ ataResidual: -4.5, wrWarnings: ["pickEarly"] });
+    // W5 is taken at pick 1.9: a gap above the line is no "picked later" for an early pick.
+    expect(createWorkspace(project(), p).search("c=w", { respectCubeRules: false, sort: "ata" }).cards.find((c) => c.id === "W5")).toMatchObject({ wrWarnings: [] });
   });
   it("filters on ata", () => {
     expect(w().search("ata<=5", { respectCubeRules: false, sort: "name" }).cards.map((c) => c.id)).toEqual(["W4", "W5"]);

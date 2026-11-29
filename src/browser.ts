@@ -180,8 +180,9 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   wrByDeck on search/explain cards: GIH WR per 17Lands deck main colours ({"WB": {gihWr, games, delta}}, delta = points
        above those decks' own WR), sets with public game data only; wrArchetype: the same in the archetype's colours,
        when searching in an archetype or explaining one of its rules/mechanics (null without data; lowData: true under 200 games)
-  wrWarnings on search/explain cards: "lowData" (GIH WR on < 200 games), "pickLate" / "pickEarly" (GIH WR 3+ points
-       above / below what the card's ATA predicts in its set: ataResidual, in points)
+  wrWarnings on search/explain cards: "lowData" (GIH WR on < 200 games), "pickLate" (GIH WR 4+ points
+       above what the card's ATA predicts in its set, taken after pick 3), "pickEarly" (4+ points below); the gap is
+       ataResidual, in points
   ata = 17Lands average pick when taken (1 = first pick of a pack, lower = earlier; ataPicks = times taken), from the
        set's public draft data: ata<=3, sort "ata" (earliest first)
   wrarch = that WR in archetype in points, in archetype rules and archetype searches (avg(wrarch, member:any) in 2..3.5,
