@@ -5,7 +5,7 @@
 import type { Card, Condition, Config, Constraint, DeckWr, Filter, Measure, Mechanic, Printing, Rule, Scope } from "./model.ts";
 import { wrInArchetype, type ArchetypeWr } from "./archetype-wr.ts";
 import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
-import { WUBRG } from "./colors.ts";
+import { colorSet, WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Report, type Result, type SharedSummary } from "./evaluate.ts";
 import { changelist, diff, type Diff } from "./export.ts";
@@ -15,6 +15,7 @@ import {
   allowedPrinting, allowedSets, choosePrinting, findPrinting, parsePrintingRef, printingChanges, printingIssues, printingLabel, printingsOf,
   showPrintings, type PrintingChange, type PrintingIssue,
 } from "./printing.ts";
+import { slug } from "./slug.ts";
 import { parseFilter, parseRule, ruleToText } from "./syntax.ts";
 
 export interface Project {
@@ -87,6 +88,9 @@ export interface Explanation extends Finding {
 export interface RuleLine { id: string; name: string; scope: string; priority: "primary" | "secondary"; text: string }
 export interface RuleInput { id: string; name?: string; scope?: string; priority?: "primary" | "secondary"; text?: string; description?: string }
 export interface MechanicInput { id: string; name?: string; scope?: string; priority?: "primary" | "secondary"; text?: string }
+/** An archetype as plain data: mechanics = its mechanic ids, rules = the ids of the rules scoped to it. */
+export interface ArchetypeLine { id: string; name: string; colors: string; description: string; mechanics: string[]; rules: string[] }
+export interface ArchetypeInput { id: string; name?: string; colors?: string; description?: string }
 export interface Changes { add?: string[]; remove?: string[]; /** Put the removed cards in the maybeboard. */ toMaybeboard?: boolean }
 export interface PrintingOptions {
   id: string; name: string; board: "cube" | "maybeboard";
@@ -435,6 +439,44 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       notify();
     },
 
+    archetypes(): ArchetypeLine[] {
+      return project.config.archetypes.map((a) => ({
+        id: a.id, name: a.name, colors: a.colors, description: a.description ?? "", mechanics: a.mechanics.map((m) => m.id),
+        rules: project.config.rules.filter((r) => r.scope.kind === "archetype" && r.scope.id === a.id).map((r) => r.id),
+      }));
+    },
+
+    /**
+     * Changes an archetype like the Edit archetype dialog: only the fields given (name trimmed, colours in WUBRG
+     * order). A new id creates one, like New archetype: it needs colours; without a name it stays off the star.
+     */
+    setArchetype(input: ArchetypeInput): ArchetypeLine {
+      const old = project.config.archetypes.find((x) => x.id === input.id);
+      if (!old) {
+        if (slug(input.id) !== input.id) throw new Error(`Archetype id "${input.id}": use lower-case letters, digits and dashes (e.g. wb-control)`);
+        if (input.colors === undefined) throw new Error(`New archetype "${input.id}" needs colours (2 to 5 of W, U, B, R, G)`);
+      }
+      const colors = input.colors !== undefined ? archetypeColors(input.colors) : old!.colors;
+      const name = input.name !== undefined ? input.name.trim() : old?.name ?? "";
+      const description = input.description !== undefined ? input.description : old?.description ?? "";
+      if (old) Object.assign(old, { name, colors, description });
+      else project.config.archetypes.push({ id: input.id, name, colors, description, mechanics: [] });
+      notify();
+      return api.archetypes().find((x) => x.id === input.id)!;
+    },
+
+    /** Deletes an archetype like the dialog's Delete: its mechanics and the rules scoped to it go with it. */
+    removeArchetype(id: string): { id: string; mechanics: string[]; rules: string[] } {
+      const a = project.config.archetypes.find((x) => x.id === id);
+      if (!a) throw new Error(`Unknown archetype "${id}"`);
+      const own = (r: Rule) => r.scope.kind === "archetype" && r.scope.id === id;
+      const removed = { id, mechanics: a.mechanics.map((m) => m.id), rules: project.config.rules.filter(own).map((r) => r.id) };
+      project.config.archetypes = project.config.archetypes.filter((x) => x !== a);
+      project.config.rules = project.config.rules.filter((r) => !own(r));
+      notify();
+      return removed;
+    },
+
     /** Cube-wide settings: what each {X} counts in mana value. */
     settings(): Settings {
       return { xValue: configXValue(project.config) };
@@ -457,6 +499,15 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       return () => listeners.delete(f);
     },
   };
+
+  /** An archetype's colours from any spelling ("bw", "W/B"): 2 to 5 of WUBRG, in WUBRG order. */
+  function archetypeColors(text: string): string {
+    const letters = text.toUpperCase().replace(/[^A-Z]/g, "");
+    const colors = colorSet(letters);
+    if ([...letters].some((c) => !WUBRG.includes(c))) throw new Error(`Archetype colours are W, U, B, R, G (got "${text}")`);
+    if (colors.length < 2) throw new Error(`An archetype has 2 to 5 colours (got "${text}")`);
+    return colors;
+  }
 
   function mechanicOwners(): { scope: string; list: Mechanic[] }[] {
     return [

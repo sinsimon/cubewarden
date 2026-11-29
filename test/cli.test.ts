@@ -107,6 +107,19 @@ describe("cubewarden CLI", () => {
     expect((await cli(dir, "rule", "set", "u-cre", "--scope", "color:U", "--name", "Blue creatures", "--text", "count(t:creature) >= 1")).code).toBe(0);
     expect((await cli(dir, "rules")).out).toContain("u-cre  color:U  primary  Blue creatures: count(t:creature) >= 1");
   });
+  it("archetype set creates and changes an archetype, archetype rm deletes it with its rules; archetypes lists them", async () => {
+    const dir = setup();
+    expect((await cli(dir, "archetype", "set", "wb", "--name", "Orzhov", "--colors", "bw", "--description", "Removal first.")).out).toBe("saved wb: Orzhov (WB)\n");
+    expect((await cli(dir, "archetype", "set", "wu", "--colors", "WUB")).code).toBe(0);
+    expect((await cli(dir, "rule", "set", "wb-size", "--scope", "archetype:wb", "--text", "count() >= 1")).code).toBe(0);
+    expect((await cli(dir, "archetypes")).out).toBe("wu  WUB  Azorius Flyers  mechanics: fly\nwb  WB  Orzhov  rules: wb-size\n");
+    expect(JSON.parse((await cli(dir, "archetypes", "--json")).out)[1]).toEqual({ id: "wb", name: "Orzhov", colors: "WB", description: "Removal first.", mechanics: [], rules: ["wb-size"] });
+    expect((await cli(dir, "archetype", "rm", "wb")).out).toBe("removed wb with 0 mechanics and 1 rule(s)\n");
+    expect((await cli(dir, "rules")).out).not.toContain("wb-size");
+    const bad = await cli(dir, "archetype", "set", "mono", "--colors", "W");
+    expect(bad.code).toBe(2);
+    expect(bad.out).toMatch(/2 to 5 colours/);
+  });
   it("check and explain print each bucket of a curve rule", async () => {
     const dir = setup();
     expect((await cli(dir, "rule", "set", "w-curve", "--scope", "color:W", "--text", "curve(t:creature) 2:2..3 3:1 4+:10%..20%")).code).toBe(0);
@@ -166,6 +179,6 @@ describe("cubewarden CLI", () => {
   });
   it("prints help listing every command", async () => {
     const r = await cli(setup(), "help");
-    for (const c of ["check", "explain", "search", "try", "apply", "rules", "rule set", "changes", "about", "export", "import", "syntax", "serve", "mechanic set", "maybeboard [--add", "--maybeboard", "printing <card>", "printings [fix"]) expect(r.out).toContain(c);
+    for (const c of ["check", "explain", "search", "try", "apply", "rules", "rule set", "changes", "about", "export", "import", "syntax", "serve", "mechanic set", "archetypes", "archetype set", "archetype rm", "maybeboard [--add", "--maybeboard", "printing <card>", "printings [fix"]) expect(r.out).toContain(c);
   });
 });

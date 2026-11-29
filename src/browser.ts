@@ -162,6 +162,9 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
     mechanics: () => ws.mechanics(),
     setMechanic: (m: Parameters<typeof ws.setMechanic>[0]) => undoable(`mechanic ${m.id}`, () => ws.setMechanic(m)),
     removeMechanic: (id: string) => undoable(`remove mechanic ${id}`, () => ws.removeMechanic(id)),
+    archetypes: () => ws.archetypes(),
+    setArchetype: (a: Parameters<typeof ws.setArchetype>[0]) => undoable(`archetype ${a.id}`, () => ws.setArchetype(a)),
+    removeArchetype: (id: string) => undoable(`remove archetype ${id}`, () => ws.removeArchetype(id)),
     settings: () => ws.settings(),
     setSettings: (s: Parameters<typeof ws.setSettings>[0]) => undoable("cube settings", () => ws.setSettings(s)),
     project: () => structuredClone(ws.project),
@@ -201,6 +204,12 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   changes()                       adds/removes against the imported list, with a changelist
   rules() / setRule({id, name, scope, text, priority}) / removeRule(id)
   mechanics() / setMechanic({id, name, scope: "color:W" | "archetype:<id>", text, priority}) / removeMechanic(id)
+  archetypes()                    every archetype: {id, name, colors, description, mechanics: [ids], rules: [ids of
+                                  the rules scoped to it]}
+  setArchetype({id, name, colors, description})   change only the fields given (like Edit archetype), or create
+                                  one from a new id: colors needed, 2 to 5 of WUBRG ("WB"); without a name it
+                                  stays off the star
+  removeArchetype(id)             delete it like the dialog's Delete: its mechanics and the rules scoped to it go too
   settings() / setSettings({xValue})   cube-wide settings; xValue = "X counts as": what each {X} in a mana cost
                                   counts in mana value (mv, spellmv, curves, avg, sorting), a whole number, 0 = the
                                   official rule (e.g. setSettings({xValue: 2}): {X}{G}{G} is 4)
@@ -233,6 +242,10 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_mechanics", description: "Every mechanic of the colours and archetypes as text", inputSchema: { type: "object", properties: {} }, run: () => api.mechanics() },
     { name: "cubewarden_set_mechanic", description: "Add or change a colour or archetype mechanic written as text", inputSchema: { type: "object", properties: { id: str, name: str, scope: str, text: str, priority: str }, required: ["id"] },
       run: (a: Parameters<typeof api.setMechanic>[0]) => api.setMechanic(a) },
+    { name: "cubewarden_archetypes", description: "Every archetype: id, name, colours, notes, its mechanic ids and the ids of the rules scoped to it", inputSchema: { type: "object", properties: {} }, run: () => api.archetypes() },
+    { name: "cubewarden_set_archetype", description: "Change an archetype's name, colours (2 to 5 of WUBRG, e.g. \"WB\") or notes, only the fields given; a new id creates an archetype (colours needed)", inputSchema: { type: "object", properties: { id: str, name: str, colors: str, description: str }, required: ["id"] },
+      run: (a: Parameters<typeof api.setArchetype>[0]) => api.setArchetype(a) },
+    { name: "cubewarden_remove_archetype", description: "Delete an archetype with its mechanics and the rules scoped to it (like the page's Delete)", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.removeArchetype(a.id) },
     { name: "cubewarden_printings", description: "The printings (set and collector number) the card data has for a cube or maybeboard card, the cube's allowed sets first", inputSchema: { type: "object", properties: { card: str }, required: ["card"] }, run: (a: { card: string }) => api.printings(a.card) },
     { name: "cubewarden_set_printing", description: "Show and export a cube or maybeboard card in another printing: set code, optionally collector number", inputSchema: { type: "object", properties: { card: str, set: str, number: str }, required: ["card", "set"] }, run: (a: { card: string; set: string; number?: string }) => api.setPrinting(a.card, a.set, a.number) },
     { name: "cubewarden_printing_issues", description: "Cube and maybeboard cards shown in a printing outside the sets the cube's \"every card\" set rule allows, with the allowed printing to use", inputSchema: { type: "object", properties: {} }, run: () => api.printingIssues() },

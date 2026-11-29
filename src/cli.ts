@@ -43,6 +43,10 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   mechanics                     every colour and archetype mechanic as text
   mechanic set <id> --text "<filter> >= n" [--scope color:W | archetype:<id>] [--name "…"] [--priority secondary]
   mechanic rm <id>
+  archetypes                    every archetype: id, colours, name, its mechanics and the rules scoped to it
+  archetype set <id> [--name "…"] [--colors WU] [--description "…"]  change an archetype (only the flags given),
+                                or create one from a new id (--colors needed: 2 to 5 of WUBRG)
+  archetype rm <id>             delete an archetype with its mechanics and the rules scoped to it
   changes                       adds and removes against the imported list
   maybeboard [--add <card>] [--remove <card>]  cards kept aside (CubeCobra's maybeboard); lists them without flags
   about [--numbers] [--cube-id <id>]  About text for CubeCobra, ending with the hidden rules line
@@ -161,6 +165,28 @@ export async function run(argv: string[], io: Io): Promise<number> {
         }
         if (rest[0] === "rm" && rest[1]) { w.removeMechanic(rest[1]); await save(w.project); out({ removed: rest[1] }, `removed ${rest[1]}`); return 0; }
         throw new UsageError('use: mechanic set <id> --text "<filter> >= n" … or mechanic rm <id>');
+      }
+      case "archetypes": {
+        const r = (await load()).archetypes();
+        out(r, r.map((a) => [`${a.id}  ${a.colors}  ${a.name || "(no name)"}`, a.mechanics.length ? `mechanics: ${a.mechanics.join(", ")}` : "",
+          a.rules.length ? `rules: ${a.rules.join(", ")}` : ""].filter(Boolean).join("  ")).join("\n"));
+        return 0;
+      }
+      case "archetype": {
+        const w = await load();
+        if (rest[0] === "set" && rest[1]) {
+          const a = w.setArchetype({ id: rest[1], name: flag("name"), colors: flag("colors"), description: flag("description") });
+          await save(w.project);
+          out(a, `saved ${a.id}: ${a.name || "(no name)"} (${a.colors})`);
+          return 0;
+        }
+        if (rest[0] === "rm" && rest[1]) {
+          const r = w.removeArchetype(rest[1]);
+          await save(w.project);
+          out(r, `removed ${r.id} with ${r.mechanics.length} mechanics and ${r.rules.length} rule(s)`);
+          return 0;
+        }
+        throw new UsageError('use: archetype set <id> [--name "…"] [--colors WU] [--description "…"] or archetype rm <id>');
       }
       case "changes": {
         const c = (await load()).changes();

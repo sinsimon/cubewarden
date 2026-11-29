@@ -349,6 +349,61 @@ describe("mechanics as text", () => {
   });
 });
 
+describe("archetypes", () => {
+  it("lists each archetype with its colours, notes, mechanic ids and the ids of the rules scoped to it", () => {
+    const w = ws();
+    w.setRule({ id: "wu-fly", scope: "archetype:wu", text: "count(kw:flying) >= 1" });
+    expect(w.archetypes()).toEqual([{ id: "wu", name: "Azorius Flyers", colors: "WU", description: "", mechanics: ["fly"], rules: ["wu-fly"] }]);
+  });
+  it("changes only the fields given, like the Edit archetype dialog: name trimmed, colours in WUBRG order", () => {
+    const w = ws();
+    // The archetype counts the cube's nonland cards in its colours: W1 W2 W3 U1 WU1 in WU, W1 W2 W3 in GW.
+    w.setRule({ id: "arch-size", scope: "archetype:wu", text: "count() >= 1" });
+    expect(w.explain("arch-size").value).toBe(5);
+    expect(w.setArchetype({ id: "wu", name: " Selesnya Skies ", colors: "gw" })).toEqual({
+      id: "wu", name: "Selesnya Skies", colors: "WG", description: "", mechanics: ["fly"], rules: ["arch-size"],
+    });
+    expect(w.explain("arch-size")).toMatchObject({ scope: "Selesnya Skies", value: 3 });
+    w.setArchetype({ id: "wu", description: "Fliers and tokens." });
+    expect(w.archetypes()[0]).toMatchObject({ name: "Selesnya Skies", colors: "WG", description: "Fliers and tokens." });
+    w.setArchetype({ id: "wu", description: "" });
+    expect(w.archetypes()[0].description).toBe("");
+  });
+  it("creates an archetype from a new id, with no mechanics yet; a rule can then be scoped to it", () => {
+    const w = ws();
+    expect(w.setArchetype({ id: "wb-control", name: "Orzhov Control", colors: "W/B", description: "Removal first." })).toEqual({
+      id: "wb-control", name: "Orzhov Control", colors: "WB", description: "Removal first.", mechanics: [], rules: [],
+    });
+    w.setRule({ id: "wb-removal", scope: "archetype:wb-control", text: "count(otag:removal) >= 1" });
+    expect(w.explain("wb-removal")).toMatchObject({ scope: "Orzhov Control", value: 1, status: "ok" });
+    // Like the dialog, a name is optional: without one the archetype stays off the star.
+    expect(w.setArchetype({ id: "ug", colors: "UG" }).name).toBe("");
+  });
+  it("rejects what the dialog would not save, without changing anything", () => {
+    const w = ws();
+    let calls = 0;
+    w.onChange(() => calls++);
+    expect(() => w.setArchetype({ id: "gr", name: "Gruul" })).toThrowError(/New archetype "gr" needs colours/);
+    expect(() => w.setArchetype({ id: "mono", colors: "W" })).toThrowError(/2 to 5 colours/);
+    expect(() => w.setArchetype({ id: "wu", colors: "WUX" })).toThrowError(/W, U, B, R, G/);
+    expect(() => w.setArchetype({ id: "Bad Id", colors: "WU" })).toThrowError(/lower-case letters, digits and dashes/);
+    expect(() => w.setArchetype({ id: "wu", colors: "" })).toThrowError(/2 to 5 colours/);
+    expect(w.archetypes().map((a) => [a.id, a.colors])).toEqual([["wu", "WU"]]);
+    expect(calls).toBe(0);
+  });
+  it("removes an archetype with its mechanics and the rules scoped to it, like the dialog's Delete", () => {
+    const w = ws();
+    w.setRule({ id: "wu-size", scope: "archetype:wu", text: "count() >= 1" });
+    w.setRule({ id: "gold", scope: "allArchetypes", text: "count(c=scope) >= 1" });
+    expect(w.removeArchetype("wu")).toEqual({ id: "wu", mechanics: ["fly"], rules: ["wu-size"] });
+    expect(w.archetypes()).toEqual([]);
+    expect(w.mechanics().some((m) => m.id === "fly")).toBe(false);
+    expect(w.rules().map((r) => r.id)).toEqual(["size", "sets", "w-cre", "wr", "gold"]);
+    expect(w.check().failing.map((f) => f.id)).toEqual(["w-cre"]);
+    expect(() => w.removeArchetype("wu")).toThrowError(/Unknown archetype "wu"/);
+  });
+});
+
 describe("listeners", () => {
   it("tells listeners when the project changes, so the page can redraw", () => {
     const w = ws();

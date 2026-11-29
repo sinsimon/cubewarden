@@ -67,10 +67,11 @@ what the rules count. CubeCobra gets the new printings with "Replace with CSV" (
 
 Every operation is available in three places, with the same names and results:
 
-- **Command line**: `cubewarden check | explain | search | try | apply | printing | printings | rules | rule set | changes | about | export`,
+- **Command line**: `cubewarden check | explain | search | try | apply | printing | printings | rules | rule set | archetypes | archetype set | changes | about | export`,
   with `--json` and exit codes (0 ok, 1 primary rules not met, 2 bad input).
 - **In the page**: `window.cubewarden` (`check()`, `explain(id)`, `search(filter)`, `tryChanges({add, remove})`,
-  `applyChanges(…)`, `setPrinting(…)`, `useAllowedPrintings()`, `rules()`, `setRule(…)`), for agents that drive a browser.
+  `applyChanges(…)`, `setPrinting(…)`, `useAllowedPrintings()`, `rules()`, `setRule(…)`, `archetypes()`,
+  `setArchetype(…)`, `removeArchetype(id)`), for agents that drive a browser.
 - **WebMCP**: where the browser supports it, the page registers the same operations as tools (`cubewarden_check`…).
 
 [`web/llms.txt`](web/llms.txt) is the agent-facing summary; [`skills/cubewarden/SKILL.md`](skills/cubewarden/SKILL.md)

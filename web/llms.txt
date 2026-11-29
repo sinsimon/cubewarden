@@ -33,6 +33,12 @@ The page exposes `window.cubewarden`, the same operations as the command line:
 - `cubewarden.rules()`, `cubewarden.setRule({ id, name, scope, text, priority })`, `cubewarden.removeRule(id)`.
 - `cubewarden.mechanics()`, `cubewarden.setMechanic({ id, name, scope: "color:W" | "archetype:<id>", text, priority })`,
   `cubewarden.removeMechanic(id)`: the "musts" of a colour and the mechanics of an archetype (a mechanic counts cards).
+- `cubewarden.archetypes()`: every archetype as `{ id, name, colors, description, mechanics, rules }` (`mechanics`: its
+  mechanic ids; `rules`: the ids of the rules scoped to it). `cubewarden.setArchetype({ id, name, colors, description })`
+  changes only the fields given, like the page's Edit archetype (name trimmed, colours put in WUBRG order); a new id
+  creates an archetype, which needs `colors` (2 to 5 of W, U, B, R, G, e.g. `"WB"`) and stays off the star until it
+  has a name. `cubewarden.removeArchetype(id)` deletes it like the dialog's Delete: its mechanics and the rules scoped
+  to it go with it (it returns their ids).
 - `cubewarden.settings()`, `cubewarden.setSettings({ xValue })`: cube-wide settings, saved in the project.
   `xValue` ("X counts as", Cube settings on the page) is what each `{X}` in a mana cost counts in mana value, a whole
   number; 0, the default, is the official rule. `setSettings({ xValue: 2 })` makes `{X}{G}{G}` a 4.
@@ -40,12 +46,13 @@ The page exposes `window.cubewarden`, the same operations as the command line:
 
 Where the browser supports WebMCP (`document.modelContext`), the same operations are registered as tools named
 `cubewarden_check`, `cubewarden_explain`, `cubewarden_search`, `cubewarden_try_changes`, `cubewarden_apply_changes`,
-`cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_changes`,
+`cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_archetypes`,
+`cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_changes`,
 `cubewarden_maybeboard`, `cubewarden_printings`, `cubewarden_set_printing`, `cubewarden_printing_issues`,
 `cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_syntax`.
 
-Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule` or `setSettings`: they change
-the cube they are working on.
+Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule`, `setArchetype`,
+`removeArchetype` or `setSettings`: they change the cube they are working on.
 
 ## For agents in a terminal
 

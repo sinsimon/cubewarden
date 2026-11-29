@@ -30,6 +30,9 @@ changes; otherwise use the CLI in the project folder.
 
 `cubewarden syntax` prints the syntax. Write rules with `cubewarden rule set <id> --scope <scope> --name "<name>" --text "<rule>"`.
 Scopes: `cube`, `color:W`…`color:G`, `color:C`, `color:L`, `archetype:<id>`, `allColors`, `allArchetypes`.
+`cubewarden archetypes` lists the archetypes; `cubewarden archetype set <id> [--name "…"] [--colors WB] [--description "…"]`
+changes one (only the flags given) or creates one from a new id; `cubewarden archetype rm <id>` deletes it with its
+mechanics and the rules scoped to it.
 Every rule is the person's: never add one they did not ask for.
 
 ## Rules of conduct
