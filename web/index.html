@@ -966,10 +966,15 @@ function fmtValue(res) {
   if (res.summary) return `${res.summary.counts.ok} of ${sumTotal(res.summary)} pass`;
   if (res.status === "error") return "error";
   const m = res.measure || { kind: "count" };
-  if (m.kind === "avg") return res.value == null ? "no data" : fmtMetric(m.metric, res.value);
-  if (m.kind === "every") return res.value === 0 ? "all pass" : `${res.value} break${res.value === 1 ? "s" : ""}`;
+  if (m.kind === "avg") return (res.value == null ? "no data" : fmtMetric(m.metric, res.value)) + (res.provisional ? " ⚠" : "");
+  if (m.kind === "every") return (res.value === 0 ? "all pass" : `${res.value} break${res.value === 1 ? "s" : ""}`) + (res.provisional ? " ⚠" : "");
   if (m.kind === "curve") return !m.buckets.length ? `${res.raw ?? 0} cards` : res.value === 0 ? "on curve" : `${res.value} MV off`;
   return String(res.value);
+}
+/** Why an aggregate over wrarch left cards out, and when that makes it provisional. */
+function provisionalTip(res) {
+  return `${E.leftOutText(res)}. Values on fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours are provisional: averages and "every" rules leave them out, like cards with no value.` +
+    (res.provisional ? ` Provisional: the cards left out are ${Math.round(E.PROVISIONAL_SHARE * 100)}% or more of the cards it is over.` : "");
 }
 function fmtTarget(res) {
   const m = res.measure || {};
@@ -1666,6 +1671,7 @@ function renderRulePanel(r, sc, sr, res) {
       ${m.kind === "curve" && !res.summary && res.buckets && res.buckets.length ? `<div class="stat cbuckets">${bucketsSvg(res)}<span>${res.raw ?? 0} cards by mana value, target shaded</span></div>` : ""}
       ${m.kind === "count" && !res.summary ? `<div class="stat"><b>${res.raw ?? "–"}</b><span>${scaled ? `cards now, ×${R.factor.toFixed(2)} → ${res.value}` : "cards in the cube"}</span></div>` : ""}
       ${m.kind === "avg" && !res.summary ? `<div class="stat"><b>${res.n ?? 0}</b><span>cards averaged</span></div>` : ""}
+      ${res.excluded && !res.summary ? `<div class="stat" title="${esc(provisionalTip(res))}"><b>${res.excluded.lowData + res.excluded.noData}${res.provisional ? ' <span class="wrw">⚠ provisional</span>' : ""}</b><span>left out: ${res.excluded.lowData} low data, ${res.excluded.noData} no data</span></div>` : ""}
       ${m.kind !== "avg" || res.summary ? `<div class="stat" title="${esc(TIP[metric] || "")}"><b>${s.avg == null ? "no data" : fmtMetric(metric, s.avg)}</b><span>avg ${E.METRICS[metric] ? E.METRICS[metric].label : metric}${m.kind === "every" ? " of the scope" : " of these"}</span></div>` : ""}
       <div class="stat hide-sm" title="${esc(TIP.noData)}"><b>${(m.kind === "avg" && !res.summary ? res.noData : s.noData) || 0}</b><span>no 17Lands data</span></div>
       <div class="stat" title="${esc(TIP.creNon)}"><b>${s.cre} / ${s.non}</b><span>creatures / non</span></div>
@@ -1778,14 +1784,14 @@ function archWrCell(c) {
   if (!archWr.colors) return "";
   const w = archWr.byId[c.id];
   if (!w) return `<span class="nd" title="${esc(`No WR in ${archWr.colors} decks: no 17Lands game in them with the card in hand, or no public 17Lands game data for the card's set`)}">no data</span>`;
-  const low = w.lowData ? ` Low data: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand, a small sample.` : "";
+  const low = w.lowData ? ` Provisional: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours; rule averages leave it out.` : "";
   const title = `${w.colors} decks: GIH WR ${E.pct(w.gihWr)} over ${w.games.toLocaleString("en")} games in hand, ${wrd(w.delta)} points against those decks overall. ${w.rank} of ${w.of} cards of this archetype with a value.${low}`;
-  return `${wrWarn(c, w.games)}<span class="${w.lowData ? "lowd" : ""}" title="${esc(title)}">${w.lowData ? '<span class="lowd-l">low data</span> ' : ""}${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
+  return `${wrWarn(c, w.games, w.colors)}<span class="${w.lowData ? "lowd" : ""}" title="${esc(title)}">${w.lowData ? '<span class="lowd-l">low data</span> ' : ""}${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
 }
 /** A small ⚠ before a win-rate cell when E.wrWarnings has a reason (low data, pick order far from the WR); its tooltip names them.
  *  games: what the shown value rests on (default the card's GIH games). */
-function wrWarn(c, games) {
-  const t = E.wrWarningText(c, games === undefined ? c.games : games);
+function wrWarn(c, games, colors) {
+  const t = E.wrWarningText(c, games === undefined ? c.games : games, colors);
   return t ? `<span class="wrw" title="${esc(t)}" aria-label="${esc(t)}">⚠</span>` : "";
 }
 function valueKey(res, id) {
@@ -1800,7 +1806,9 @@ function valueCell(res, id) {
   const would = onMb() ? "would " : ""; // maybeboard cards: what they would do in the cube
   if (m.kind === "count") return pc[id] ? `<span class="v-yes">✓ ${would}count${would ? "" : "s"}</span>` : `<span class="v-no">–</span>`;
   if (m.kind === "curve") return id in pc ? `<span class="v-yes">MV ${Math.floor(pc[id])}</span>` : `<span class="v-no">–</span>`;
-  if (m.kind === "avg") { if (!(id in pc)) return `<span class="v-no">not in filter</span>`; return pc[id] == null ? `<span class="nd">no data</span>` : fmtMetric(m.metric, pc[id]); }
+  const leftOutLow = res.lowData && res.lowData.includes(id) ? `<span class="nd" title="${esc(`Provisional: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours, left out of the ${m.kind === "avg" ? "average" : "check"}`)}">left out: low data</span> ` : "";
+  if (m.kind === "avg") { if (!(id in pc)) return `<span class="v-no">not in filter</span>`; return pc[id] == null ? `<span class="nd">no data</span>` : leftOutLow + fmtMetric(m.metric, pc[id]); }
+  if (m.metric && leftOutLow) return leftOutLow + fmtMetric(m.metric, pc[id]);
   if (m.metric) { if (!(id in pc)) return `<span class="v-no">not checked</span>`; const v = pc[id]; if (v == null) return `<span class="nd">no data</span>`; const ok = E.inConstraint(v, res.constraint); return `<span class="${ok ? "v-yes" : "v-bad"}">${fmtMetric(m.metric, v)} ${ok ? "✓" : "✗"}</span>`; }
   return pc[id] ? `<span class="v-yes">✓ ${would ? "would pass" : "passes"}</span>` : `<span class="v-bad">✗ ${would ? "would break" : "breaks"}</span>`;
 }

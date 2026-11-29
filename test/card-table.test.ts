@@ -117,7 +117,8 @@ describe("win-rate warnings", () => {
     expect(late).toContain("ATA 9.00");
     expect(late).toContain("expected WR 58.0%");
     expect(wrWarningText(card("A", { wrRaw: 0.528, games: 5000, ata: 3.1, ataResidual: -4.2 }))).toContain("picked earlier than its WR suggests (taken on hype, played in decks that don't use it)");
-    expect(wrWarningText(card("A", { wrRaw: 0.6, games: 120 }))).toContain("low data: 120 games");
+    expect(wrWarningText(card("A", { wrRaw: 0.6, games: 120 }))).toContain("provisional: fewer than 200 games in hand (120)");
+    expect(wrWarningText(card("A", { wrRaw: 0.6, games: 5000 }), 95, "WB")).toContain("provisional: fewer than 200 games in hand in these colours (95 in WB decks)");
     expect(wrWarningText(card("A", { wrRaw: 0.6, games: 5000 }))).toBe("");
   });
 });

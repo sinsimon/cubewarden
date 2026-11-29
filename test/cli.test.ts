@@ -138,6 +138,9 @@ describe("cubewarden CLI", () => {
     writeFileSync(join(dir, "cards.json"), JSON.stringify(cards));
     expect((await cli(dir, "search", "member:fly", "--scope", "wu", "--all-cards")).out).toContain("Sky Spy (U, mv 2, WR Δ −1.2, WR in WU +4.5 over 800 games)");
     expect((await cli(dir, "explain", "fly")).out).toContain("  W2 · WR in WU −2.0 over 30 games (low data)");
+    expect((await cli(dir, "rule", "set", "wra", "--scope", "archetype:wu", "--text", "avg(wrarch) >= 0")).code).toBe(0);
+    // W2's 30 games are low data: left out; the other WU cube cards have no value. Nothing is averaged.
+    expect((await cli(dir, "explain", "wra")).out).toContain("(0 cards; 4 left out: 1 low data, 3 no data) provisional");
   });
   it("search prints each card's ATA when it has one and sorts by it", async () => {
     const dir = setup();

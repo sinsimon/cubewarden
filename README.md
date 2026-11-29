@@ -100,7 +100,10 @@ only sets with a public 17Lands game data archive have it (a set still being dra
 none). The card data keeps every colour combination per card (`wrByDeck`); agents get it on search and explain
 results, plus `wrArchetype` in an archetype. Rules use it as `wrarch`, in points, inside an archetype:
 `avg(wrarch, member:any) in 2..3.5` (an archetype or "each archetype" rule). Outside an archetype no card has a value,
-so an average there reads "no data" and `wrarch>=2` matches nothing.
+so an average there reads "no data" and `wrarch>=2` matches nothing. Averages and `every` rules leave out values on
+fewer than 200 games in hand (they are provisional) the same way they leave out cards with no value, and say how many:
+"+2.3 (41 cards; 16 left out: 12 low data, 4 no data)". When the cards left out are a quarter or more of the cards the
+rule is over, the result is marked provisional (⚠). Filters and the column still show those values, marked.
 
 **ATA** (`ata`, a card table column off by default) is 17Lands' average taken at: the mean pick number, 1 to 14 within
 a pack, of the Premier Draft picks that took the card, from the set's public draft data archive (CC BY 4.0). Lower =

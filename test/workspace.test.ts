@@ -139,6 +139,15 @@ describe("WR in archetype", () => {
     expect(r.cards.find((c) => c.id === "WU2")).toMatchObject({ wrArchetype: null });
     expect(r.cards.find((c) => c.id === "WU2")).not.toHaveProperty("wrByDeck");
   });
+  it("explain and check report the cards an archetype average left out, and whether it is provisional", () => {
+    const ws2 = w();
+    ws2.setRule({ id: "wra", name: "WR in archetype", scope: "archetype:wu", text: "avg(wrarch) >= 0" });
+    // The WU cube cards: W1 W2 W3 U1 WU1 (+ L1, a land, outside the pool); only W2 has a WU value.
+    expect(ws2.explain("wra")).toMatchObject({ value: 4.5, excluded: { lowData: 0, noData: 4 }, provisional: true, leftOut: "1 card; 4 left out: 0 low data, 4 no data" });
+    expect(ws2.check().warnings.concat(ws2.check().failing).find((f) => f.id === "wra")).toBeUndefined(); // met
+    ws2.setRule({ id: "wra", text: "avg(wrarch) >= 9" });
+    expect(ws2.check().failing.find((f) => f.id === "wra")).toMatchObject({ provisional: true, excluded: { lowData: 0, noData: 4 } });
+  });
   it("search filters on wrarch in an archetype; outside one it matches nothing", () => {
     expect(w().search("wrarch>=-5", { scope: "wu", respectCubeRules: false }).cards.map((c) => c.id).sort()).toEqual(["W4", "W5"]);
     expect(w().search("wrarch>=-5", { respectCubeRules: false }).total).toBe(0);

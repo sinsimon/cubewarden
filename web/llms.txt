@@ -80,7 +80,11 @@ terminal, use Changes → "Download project file" and "Open project file".
   carry `wrArchetype` (`{colors, gihWr, games, delta, lowData}`), null without data; `lowData: true` under 200 games in
   hand (a small sample, still given). In rules and filters it is `wrarch` (points): `avg(wrarch, member:any) in 2..3.5`
   or `wrarch>=2` in an archetype (or `allArchetypes`) rule, or in a search with an archetype as scope. Outside an
-  archetype no card has a value: averages read "no data" and `wrarch>=…` matches nothing.
+  archetype no card has a value: averages read "no data" and `wrarch>=…` matches nothing. Averages and `every` rules
+  over `wrarch` leave out values on fewer than 200 games in hand (provisional values, still shown and matched by
+  filters) like cards with no value; `check` and `explain` results (and their `byScope` rows) then carry
+  `excluded: {lowData, noData}`, `leftOut` ("41 cards; 16 left out: 12 low data, 4 no data") and `provisional: true`
+  when the cards left out are 25% or more of the cards the rule is over.
 
 - ATA (17Lands): `ata` is the average taken at, the mean pick number when the card was taken in the set's Premier Draft
   public draft data (1 = first pick of a pack); lower = picked earlier. Cards carry `ata` and `ataPicks` (times taken)

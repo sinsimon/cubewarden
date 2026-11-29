@@ -1,8 +1,8 @@
 /** Evaluating a config against a cube: every rule and mechanic in every scope. */
-import type { Card, Config, Constraint, Measure, Mechanic, Priority, Rule, Scope } from "./model.ts";
+import type { Card, Config, Constraint, Measure, Mechanic, Metric, Priority, Rule, Scope } from "./model.ts";
 import { bucketLabel, gap, inBucket, inConstraint, share, shareStatus, statusOf, type Status } from "./constraint.ts";
 import { METRICS, RETIRED } from "./fields.ts";
-import { isLand, matches, metricOf, type MatchContext } from "./filter.ts";
+import { isLand, matches, metricSample, type MatchContext } from "./filter.ts";
 import { WUBRG } from "./colors.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
 
@@ -41,12 +41,43 @@ export interface Result {
   perCard: Record<string, boolean | number | null>;
   /** Curves: one entry per written bucket. */
   buckets?: CurveBucketResult[];
-  /** Averages: cards with a value, and cards without data. */
+  /** Averages: cards with a value, and cards without data (low-data values included, see excluded). */
   n?: number;
   noData?: number;
+  /**
+   * Averages and "every" rules over a metric that can rest on a small sample (METRICS[m].lowData, e.g. wrArch): the
+   * cards left out for low data and for having no value; lowData lists the first; provisional = those left out are
+   * at least PROVISIONAL_SHARE of the cards the rule is over.
+   */
+  excluded?: { lowData: number; noData: number };
+  lowData?: string[];
+  provisional?: boolean;
   error?: string;
   inherited?: boolean;
   from?: "allColors" | "allArchetypes";
+}
+
+/** Share of the cards an aggregate is over that, once left out (low data or no value), makes its result provisional. */
+export const PROVISIONAL_SHARE = 0.25;
+
+/** "41 cards; 16 left out: 12 low data, 4 no data" for an aggregate that reports left-out cards, else "". */
+export function leftOutText(r: Pick<Result, "excluded" | "n" | "measure" | "cards" | "perCard">): string {
+  if (!r.excluded) return "";
+  const { lowData, noData } = r.excluded;
+  const n = r.n ?? Object.values(r.perCard).filter((v) => v != null).length - lowData;
+  return `${n} card${n === 1 ? "" : "s"}; ${lowData + noData} left out: ${lowData} low data, ${noData} no data`;
+}
+
+/** Which of these cards' values an aggregate uses: the rest are left out for low data or for having no value. */
+function samples(cards: Card[], metric: Metric, ctx: MatchContext | undefined) {
+  const all = cards.map((c) => [c, metricSample(c, metric, ctx)] as const);
+  const used = all.filter(([, s]) => s.value != null && !s.lowData).map(([c, s]) => [c, s.value!] as const);
+  const lowData = all.filter(([, s]) => s.value != null && s.lowData).map(([c]) => c.id);
+  const noData = all.filter(([, s]) => s.value == null).length;
+  const report = METRICS[metric]?.lowData
+    ? { excluded: { lowData: lowData.length, noData }, lowData, provisional: cards.length > 0 && (lowData.length + noData) / cards.length >= PROVISIONAL_SHARE }
+    : {};
+  return { used, perCard: Object.fromEntries(all.map(([c, s]) => [c.id, s.value])), noData, lowDataCount: lowData.length, report };
 }
 
 export interface ScopeStatus { primary: Status; all: Status }
@@ -158,29 +189,29 @@ export function measureRule(rule: Rule, pool: Card[], ctx: MatchContext | undefi
         cards: hit.map((c) => c.id), perCard: Object.fromEntries(hit.map((c) => [c.id, c.mv])) };
     }
     if (m.kind === "avg") {
-      const vals = hit.map((c) => [c.id, metricOf(c, m.metric, ctx)] as const);
-      const known = vals.filter((x) => x[1] != null) as (readonly [string, number])[];
-      const value = known.length ? known.reduce((s, x) => s + x[1], 0) / known.length : null;
-      return { ...base, value, n: known.length, noData: vals.length - known.length, status: statusOf(value, constraint, "avg", m.metric),
-        gap: gap(value, constraint), cards: hit.map((c) => c.id), perCard: Object.fromEntries(vals) };
+      const s = samples(hit, m.metric, ctx);
+      const value = s.used.length ? s.used.reduce((t, x) => t + x[1], 0) / s.used.length : null;
+      return { ...base, value, n: s.used.length, noData: s.noData, ...s.report, status: statusOf(value, constraint, "avg", m.metric),
+        gap: gap(value, constraint), cards: hit.map((c) => c.id), perCard: s.perCard };
     }
     // every: each card in scope must match the filter, or (with a metric) the filtered cards must have the metric in the target.
     let bad: Card[];
     let noData = 0;
     let perCard: Result["perCard"];
+    let report = {};
     if (m.metric) {
-      bad = hit.filter((c) => {
-        const v = metricOf(c, m.metric!, ctx);
-        if (v == null) { noData++; return false; }
-        return !inConstraint(v, constraint);
-      });
-      perCard = Object.fromEntries(hit.map((c) => [c.id, metricOf(c, m.metric!, ctx)]));
+      const s = samples(hit, m.metric, ctx);
+      const failing = new Set(s.used.filter(([, v]) => !inConstraint(v, constraint)).map(([c]) => c.id));
+      bad = hit.filter((c) => failing.has(c.id));
+      noData = s.noData;
+      perCard = s.perCard;
+      report = s.report;
     } else {
       const ok = new Set(hit.map((c) => c.id));
       bad = pool.filter((c) => !ok.has(c.id));
       perCard = Object.fromEntries(pool.map((c) => [c.id, ok.has(c.id)]));
     }
-    return { ...base, value: bad.length, noData, status: bad.length === 0 ? "ok" : bad.length <= 1 ? "near" : "fail", gap: bad.length,
+    return { ...base, value: bad.length, noData, ...report, status: bad.length === 0 ? "ok" : bad.length <= 1 ? "near" : "fail", gap: bad.length,
       cards: bad.map((c) => c.id), perCard };
   } catch (e) {
     return errorResult(base, e);

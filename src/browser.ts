@@ -11,7 +11,7 @@ import { colorSet } from "./colors.ts";
 import { bucketLabel, formatConstraint, gap, inConstraint, statusOf } from "./constraint.ts";
 import { cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, readCubeCobra } from "./cubecobra.ts";
 import { describeFilter } from "./describe.ts";
-import { archetypePool, evaluate, evaluateMaybeboard, scopeCards } from "./evaluate.ts";
+import { archetypePool, evaluate, evaluateMaybeboard, leftOutText, PROVISIONAL_SHARE, scopeCards } from "./evaluate.ts";
 import { changelist, diff, exportCsv, mechanicTags } from "./export.ts";
 import { FIELD, FIELDS, METRICS, pct } from "./fields.ts";
 import { applyXValue, configXValue, withManaValue } from "./mana-value.ts";
@@ -95,7 +95,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText,
+  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, leftOutText, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -186,7 +186,9 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   ata = 17Lands average pick when taken (1 = first pick of a pack, lower = earlier; ataPicks = times taken), from the
        set's public draft data: ata<=3, sort "ata" (earliest first)
   wrarch = that WR in archetype in points, in archetype rules and archetype searches (avg(wrarch, member:any) in 2..3.5,
-       wrarch>=2); outside an archetype no card has a value
+       wrarch>=2); outside an archetype no card has a value. avg and every leave out values on < 200 games (provisional)
+       like cards with no value: check/explain results then carry excluded {lowData, noData}, leftOut (in words) and
+       provisional: true when those left out are 25% or more of the cards the rule is over
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
   applyChanges({add, remove, toMaybeboard})   make the swap (the page saves and redraws); toMaybeboard keeps the removed cards aside;
                                   add "Name (SET)" or "Name (SET) 143" to add a card in that printing

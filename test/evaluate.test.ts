@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate, evaluateMaybeboard, formatConstraint, parseFilter, ruleToText, validateFilter, type Rule } from "../src/index.ts";
+import { evaluate, evaluateMaybeboard, formatConstraint, leftOutText, PROVISIONAL_SHARE, parseFilter, ruleToText, validateFilter, type Rule } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
 const cube = { kind: "cube" } as const;
@@ -323,7 +323,8 @@ describe("the maybeboard read with the cube's rules", () => {
 });
 
 describe("wrarch: the WR in archetype as a metric", () => {
-  // Per-deck win rates (delta in points) for WU and WB decks. W1 has a small WU sample: it still counts.
+  // Per-deck win rates (delta in points) for WU and WB decks. W1 has a small WU sample (50 games): filters see it,
+  // aggregates leave it out like a card with no value.
   const deck = (delta: number, games = 900) => ({ gihWr: 0.55, games, delta });
   const cards = [
     card("W1", { colors: "W", wrByDeck: { WU: deck(4, 50), WB: deck(-1) } }),
@@ -331,20 +332,40 @@ describe("wrarch: the WR in archetype as a metric", () => {
     card("WU1", { colors: "WU", wrByDeck: { WU: deck(-3) } }),
     card("B1", { colors: "B", wrByDeck: { WB: deck(5) } }),
     card("W2", { colors: "W" }), // no per-deck data: left out of averages
+    card("B2", { colors: "B", wrByDeck: { WB: deck(1) } }),
+    card("B3", { colors: "B", wrByDeck: { WB: deck(0) } }),
   ];
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
   const ids = cards.map((c) => c.id);
   const archetypes = [{ id: "wu", name: "WU", colors: "WU", mechanics: [] }, { id: "wb", name: "WB", colors: "WB", mechanics: [] }];
 
-  it("averages each card's WR in the archetype's colours, low-data values included, skipping cards without one", () => {
-    const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "archetype", id: "wu" }, "avg(wrarch) in 0..2")] }), ids, byId);
-    expect(r.archetypes.wu.rules[0]).toMatchObject({ value: 1, n: 3, noData: 1, status: "ok" });
-    expect(r.archetypes.wu.rules[0].perCard).toMatchObject({ W1: 4, U1: 2, WU1: -3, W2: null });
+  it("averages each card's WR in the archetype's colours, leaving out low-data values and cards without one", () => {
+    const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "archetype", id: "wu" }, "avg(wrarch) in -1..0")] }), ids, byId);
+    const res = r.archetypes.wu.rules[0];
+    expect(res).toMatchObject({ value: -0.5, n: 2, noData: 1, excluded: { lowData: 1, noData: 1 }, status: "ok" });
+    expect(res.perCard).toMatchObject({ W1: 4, U1: 2, WU1: -3, W2: null }); // each card's own value, shown as is
+    expect(res.lowData).toEqual(["W1"]);
+  });
+  it("is provisional when the cards left out reach PROVISIONAL_SHARE of the cards it is over, and says how many and why", () => {
+    expect(PROVISIONAL_SHARE).toBe(0.25);
+    const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "allArchetypes" }, "avg(wrarch) >= 0")] }), ids, byId);
+    expect(r.archetypes.wu.rules[0]).toMatchObject({ provisional: true }); // 2 of 4 left out
+    expect(leftOutText(r.archetypes.wu.rules[0])).toBe("2 cards; 2 left out: 1 low data, 1 no data");
+    expect(r.archetypes.wb.rules[0]).toMatchObject({ provisional: false, excluded: { lowData: 0, noData: 1 } }); // 1 of 5
+    expect(leftOutText(r.archetypes.wb.rules[0])).toBe("4 cards; 1 left out: 0 low data, 1 no data");
+  });
+  it("leaves low-data values out of every(wrarch …) too: they neither break it nor pass it", () => {
+    const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "archetype", id: "wu" }, "every(wrarch) <= 3")] }), ids, byId);
+    expect(r.archetypes.wu.rules[0]).toMatchObject({ value: 0, status: "ok", excluded: { lowData: 1, noData: 1 } });
+  });
+  it("adds no left-out counts to metrics without low data", () => {
+    expect(cubeRule("avg(wr) in -1..2")).not.toHaveProperty("excluded");
+    expect(leftOutText(cubeRule("avg(wr) in -1..2"))).toBe("");
   });
   it("reads each archetype's own colours in a rule for every archetype", () => {
     const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "allArchetypes" }, "avg(wrarch) >= 0")] }), ids, byId);
-    expect(r.archetypes.wu.rules[0].value).toBe(1);
-    expect(r.archetypes.wb.rules[0].value).toBe(2); // W1 -1, B1 5; W2 has none
+    expect(r.archetypes.wu.rules[0].value).toBe(-0.5); // U1 2, WU1 -3; W1 low data, W2 none
+    expect(r.archetypes.wb.rules[0].value).toBe(1.25); // W1 -1, B1 5, B2 1, B3 0; W2 has none
   });
   it("filters on it inside an archetype", () => {
     const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "archetype", id: "wu" }, "count(wrarch>=2)")] }), ids, byId);
@@ -352,7 +373,7 @@ describe("wrarch: the WR in archetype as a metric", () => {
   });
   it("has no value outside an archetype", () => {
     const r = evaluate(config({ archetypes, rules: [rule("c", cube, "avg(wrarch) >= 0"), rule("w", { kind: "color", color: "W" }, "avg(wrarch) >= 0")] }), ids, byId);
-    expect(r.cube.rules[0]).toMatchObject({ value: null, n: 0, noData: 5 });
+    expect(r.cube.rules[0]).toMatchObject({ value: null, n: 0, noData: 7 });
     expect(r.colors.W.rules[0]).toMatchObject({ value: null, n: 0 });
   });
 });

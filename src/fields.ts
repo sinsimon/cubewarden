@@ -58,11 +58,15 @@ export const RETIRED: Record<string, string> = {
   wrAdj: "The adjusted WR (wrAdj) was replaced by wr, the WR Δ in points above the average common or uncommon of the card's set: rewrite this rule with wr (e.g. avg(wr) in 1..3.5) or wrraw for the raw GIH WR in percent",
 };
 
-/** unit: "points" (signed, near = within 1 point) or "percent" (a fraction shown in %, near = within 1%). */
-export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource; unit?: "points" | "percent" }> = {
+/**
+ * unit: "points" (signed, near = within 1 point) or "percent" (a fraction shown in %, near = within 1%).
+ * lowData: the metric can rest on a small sample (metricSample in filter.ts); averages and "every" rules leave those
+ * values out and say how many (Result.excluded).
+ */
+export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource; unit?: "points" | "percent"; lowData?: true }> = {
   wrDelta: { label: "WR Δ", format: points, source: "wrDelta", unit: "points" },
   wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw", unit: "percent" },
-  wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points" },
+  wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points", lowData: true },
   ata: { label: "ATA", format: (v) => v.toFixed(2), source: "ata" },
   mv: { label: "Mana value", format: (v) => v.toFixed(2), source: "cards" },
   power: { label: "Power", format: (v) => v.toFixed(1), source: "cards" },

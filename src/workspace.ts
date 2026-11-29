@@ -7,7 +7,7 @@ import { wrInArchetype, type ArchetypeWr } from "./archetype-wr.ts";
 import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
 import { WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
-import { evaluate, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Report, type Result, type SharedSummary } from "./evaluate.ts";
+import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Report, type Result, type SharedSummary } from "./evaluate.ts";
 import { changelist, diff, type Diff } from "./export.ts";
 import { matches, metricOf, type MatchContext } from "./filter.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
@@ -47,6 +47,10 @@ export interface Finding {
   /** Curve rules: each mana value bucket. */
   buckets?: { label: string; value: number; target: string; status: Status }[];
   error?: string;
+  /** Aggregates over a metric with low data (wrarch): cards left out, the same in words, and provisional (see Result). */
+  excluded?: { lowData: number; noData: number };
+  leftOut?: string;
+  provisional?: boolean;
 }
 
 export interface CheckResult {
@@ -77,7 +81,7 @@ export interface Explanation extends Finding {
   description?: string;
   cards: (CardSummary & { value?: number | boolean | null })[];
   /** Shared rules: the result in each colour or archetype. */
-  byScope?: { scope: string; value: number | null; status: Status }[];
+  byScope?: { scope: string; value: number | null; status: Status; excluded?: { lowData: number; noData: number }; leftOut?: string; provisional?: boolean }[];
 }
 
 export interface RuleLine { id: string; name: string; scope: string; priority: "primary" | "secondary"; text: string }
@@ -104,6 +108,9 @@ const COLOR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", 
 const NOT_MET: Status[] = ["near", "fail", "error"];
 
 /** archetypeColors: the colours of the archetype the card is read in, for wrArchetype. */
+/** A result's left-out cards and provisional flag, when its metric can rest on low data. */
+const leftOut = (r: Result) => (r.excluded ? { excluded: r.excluded, leftOut: leftOutText(r), provisional: !!r.provisional } : {});
+
 export function summarizeCard(c: Card, archetypeColors?: string): CardSummary {
   return {
     id: c.id, name: c.name, colors: c.colors, type: c.type, mv: c.mv, wrDelta: c.wrDelta ?? null, set: c.set,
@@ -182,6 +189,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
     rule: text,
     ...(res.buckets ? { buckets: res.buckets.map((b) => ({ label: b.label, value: b.value, target: formatConstraint(b.constraint), status: b.status })) } : {}),
     ...(res.error ? { error: res.error } : {}),
+    ...leftOut(res),
   });
 
   /** A card by id or name; "Name (SET)" or "Name (SET) 143" names the card too (see printingRef). */
@@ -474,7 +482,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
     return {
       id: s.id, kind: "rule", scope: scopeLabel(rule.scope), name: s.name, priority: s.priority, status: s.status, value: null,
       target: targetText(s.measure, s.constraint), rule: ruleToText(rule), description: rule.description,
-      cards: [], byScope: scopes.map(([k, v]) => ({ scope: label(k), value: v.value, status: v.status })),
+      cards: [], byScope: scopes.map(([k, v]) => ({ scope: label(k), value: v.value, status: v.status, ...leftOut(v) })),
     };
   }
 

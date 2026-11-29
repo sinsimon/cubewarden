@@ -87,7 +87,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
     return createWorkspace(project, Object.fromEntries(list.map((c) => [c.id, withManaValue(c)])));
   }
   const save = (p: Project) => writeFile(projectPath, JSON.stringify(p, null, 1) + "\n");
-  const line = (f: Finding) => `  ${f.scope} · ${f.name}: ${f.value ?? "?"}${f.buckets ? " bucket(s) off" : ""} (target ${f.target}) ${f.status}${f.error ? " — " + f.error : ""}\n      ${f.rule}` +
+  const line = (f: Finding) => `  ${f.scope} · ${f.name}: ${f.value ?? "?"}${f.buckets ? " bucket(s) off" : ""}${f.leftOut ? ` (${f.leftOut})${f.provisional ? " provisional" : ""}` : ""} (target ${f.target}) ${f.status}${f.error ? " — " + f.error : ""}\n      ${f.rule}` +
     (f.buckets || []).map((b) => `\n      MV${b.label} ${b.value}${b.target.includes("%") ? "%" : ""} (target ${b.target}) ${b.status}`).join("");
 
   try {

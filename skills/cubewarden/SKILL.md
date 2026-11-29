@@ -42,7 +42,8 @@ Every rule is the person's: never add one they did not ask for.
 - In an archetype (`--scope <archetype id>`, or explaining its rules and mechanics) cards carry `wrArchetype`: their
   17Lands GIH WR in decks of the archetype's main colours, `delta` in points above those decks' own WR (null for
   sets without public game data; `lowData: true` under 200 games: a small sample). In archetype rules and archetype searches it is `wrarch` (points, e.g. `avg(wrarch, member:any) in 2..3.5`);
-  outside an archetype it has no value.
+  outside an archetype it has no value. Averages leave out values on fewer than 200 games (provisional) and report
+  `excluded`, `leftOut` and `provisional: true` when a quarter or more of the cards were left out: say so when quoting it.
 - `spellmv` matches any mana value a card can be cast for as a noncreature spell (its own, an adventure or omen side,
   kicker, flashback and other recasts; X spells go up from X=0); `mv` is only the front face's printed mana value.
   Creatures without a spell side and lands never match `spellmv`. Scryfall cannot filter it.

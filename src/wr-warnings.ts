@@ -31,13 +31,15 @@ export function wrWarnings(card: Card, games: number | null | undefined = card.g
   ];
 }
 
-/** The warnings in words, one per line, or "" when there are none. */
-export function wrWarningText(card: Card, games: number | null | undefined = card.games): string {
+/** The warnings in words, one per line, or "" when there are none. colors: the deck colours `games` were counted in. */
+export function wrWarningText(card: Card, games: number | null | undefined = card.games, colors?: string): string {
   const r = card.ataResidual!;
   const pick = () => `ATA ${card.ata!.toFixed(2)}, expected WR ${pct(card.wrRaw! - r / 100)} at that pick, GIH WR ${pct(card.wrRaw)} ` +
     `(${Math.abs(r).toFixed(1)} points ${r > 0 ? "above" : "below"})`;
   const text: Record<WrWarning, () => string> = {
-    lowData: () => `low data: ${games} games (under ${WR_LOW_GAMES}), a small sample`,
+    lowData: () => colors
+      ? `provisional: fewer than ${WR_LOW_GAMES} games in hand in these colours (${games} in ${colors} decks)`
+      : `provisional: fewer than ${WR_LOW_GAMES} games in hand (${games})`,
     pickLate: () => `picked later than its WR suggests (WR may be inflated: only drafters in its lane take it); ${pick()}`,
     pickEarly: () => `picked earlier than its WR suggests (taken on hype, played in decks that don't use it); ${pick()}`,
   };

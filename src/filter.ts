@@ -20,6 +20,15 @@ export interface MatchContext {
 export const isLand = (c: Card) => /\bLand\b/.test(c.type.split("//")[0]);
 export const isCreature = (c: Card) => /\bCreature\b/.test(c.type.split("//")[0]);
 
+/** A card's value for a metric as rules aggregate it: lowData = the value rests on a small sample (WR in archetype). */
+export function metricSample(card: Card, metric: Metric, ctx?: MatchContext): { value: number | null; lowData: boolean } {
+  if (metric === "wrArch") {
+    const w = wrInArchetype(card, ctx?.archetypeColors);
+    return { value: w?.delta ?? null, lowData: !!w?.lowData };
+  }
+  return { value: metricOf(card, metric, ctx), lowData: false };
+}
+
 /** A card's number for a metric or numeric field; wrArch has one only in an archetype (ctx.archetypeColors). */
 export function metricOf(card: Card, metric: Metric | Condition["field"], ctx?: MatchContext): number | null {
   if (metric === "colorCount") return card.colors.length;
