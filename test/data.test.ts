@@ -297,3 +297,29 @@ describe("pick order from the public draft data (ATA)", () => {
     expect(byId(mergeCards(shards, index, { X: card("X", { set: "old", printSets: ["old"] }) })).X).toMatchObject({ ata: 1.8, ataPicks: 300 });
   });
 });
+
+describe("ATA residual: how far a card's win rate sits from what its pick order predicts", () => {
+  // In set "aaa", GIH WR on ATA: four cards on the line WR = 0.61 − 0.01 × ATA and one above it (ATA 5, WR 0.60);
+  // the fit over all five is that same line, so the outlier is +4 points and the others −1.
+  function ataDir() {
+    const out = mkdtempSync(join(tmpdir(), "cubewarden-resid-"));
+    mkdirSync(join(out, "sets"));
+    writeFileSync(join(out, "index.json"), JSON.stringify({ version: 1, builtAt: "2026-02-01", sets: [
+      { code: "aaa", name: "Set A", released: "2025-06-01", cards: 7, builtAt: "2026-02-01", wr: { source: "game-data", asOf: "2026-01-01", games: 9000, centre: 0.56 } },
+    ] }));
+    const c = (id: string, ata: number | null, wrRaw: number | null, over: Partial<Card> = {}) =>
+      card(id, { set: "aaa", printSets: ["aaa"], wrSet: wrRaw == null ? null : "aaa", wrRaw, wrDelta: wrRaw == null ? null : 0, games: wrRaw == null ? null : 2000, ata, ataPicks: ata == null ? null : 1000, ...over });
+    writeFileSync(join(out, "sets", "aaa.json"), JSON.stringify({ set: "aaa", builtAt: "2026-02-01", cards: [
+      c("A1", 2, 0.58), c("A2", 4, 0.56), c("A3", 5, 0.6), c("A4", 6, 0.54), c("A5", 8, 0.52),
+      c("A6", 1, 0.7, { ataPicks: 499 }), // too few picks: neither in the fit nor given a residual
+      c("A7", 3, null), // no win rate
+    ] }));
+    return out;
+  }
+  it("fits GIH WR on ATA per set over cards with 500+ games and 500+ picks, and stores each such card's residual in points", async () => {
+    const out = ataDir();
+    await recentre(out);
+    const byId = Object.fromEntries(read(out, "sets/aaa.json").cards.map((c: Card) => [c.id, c.ataResidual]));
+    expect(byId).toEqual({ A1: -1, A2: -1, A3: 4, A4: -1, A5: -1, A6: undefined, A7: undefined });
+  });
+});

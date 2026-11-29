@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archetypeWrRanks, cardTableView, evaluate, parseFilter, WR_ARCHETYPE_LOW_GAMES, wrInArchetype } from "../src/index.ts";
+import { archetypeWrRanks, ATA_RESIDUAL_FLAG, cardTableView, evaluate, parseFilter, WR_ARCHETYPE_LOW_GAMES, WR_LOW_GAMES, wrInArchetype, wrWarnings, wrWarningText } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
 // The page's card table for the selected rule or mechanic. The fixture's instants are W3 and U2; W3 alone is
@@ -85,5 +85,31 @@ describe("WR in archetype", () => {
     expect(wrInArchetype(cards[2], "WU")).toMatchObject({ delta: 9, games: WR_ARCHETYPE_LOW_GAMES - 1, lowData: true });
     expect(wrInArchetype(card("F", { wrByDeck: { WU: deck(1, WR_ARCHETYPE_LOW_GAMES) } }), "WU")).toMatchObject({ lowData: false });
     expect(wrInArchetype(cards[4], "WU")).toBeNull();
+  });
+});
+
+// A warning on the win-rate cells: a small sample (< 200 games), or a win rate far from what the card's pick order
+// predicts in its set (ataResidual, points, beyond ±ATA_RESIDUAL_FLAG).
+describe("win-rate warnings", () => {
+  it("names low data from the card's games, or from the games given (the archetype's)", () => {
+    expect(wrWarnings(card("A", { wrRaw: 0.6, games: WR_LOW_GAMES - 1 }))).toEqual(["lowData"]);
+    expect(wrWarnings(card("A", { wrRaw: 0.6, games: 5000 }))).toEqual([]);
+    expect(wrWarnings(card("A", { wrRaw: 0.6, games: 5000 }), 40)).toEqual(["lowData"]);
+    expect(wrWarnings(card("A"))).toEqual([]); // no win rate: nothing to warn about
+  });
+  it("names a card picked later or earlier than its win rate suggests", () => {
+    expect(wrWarnings(card("A", { wrRaw: 0.62, games: 5000, ata: 9, ataResidual: ATA_RESIDUAL_FLAG }))).toEqual(["pickLate"]);
+    expect(wrWarnings(card("A", { wrRaw: 0.53, games: 5000, ata: 3.1, ataResidual: -4.2 }))).toEqual(["pickEarly"]);
+    expect(wrWarnings(card("A", { wrRaw: 0.53, games: 150, ata: 3.1, ataResidual: -4.2 }))).toEqual(["lowData", "pickEarly"]);
+    expect(wrWarnings(card("A", { wrRaw: 0.55, games: 5000, ata: 5, ataResidual: 2.9 }))).toEqual([]);
+  });
+  it("explains each reason in words, with the ATA and the expected WR", () => {
+    const late = wrWarningText(card("A", { wrRaw: 0.62, games: 5000, ata: 9, ataPicks: 800, ataResidual: 4 }));
+    expect(late).toContain("picked later than its WR suggests (WR may be inflated: only drafters in its lane take it)");
+    expect(late).toContain("ATA 9.00");
+    expect(late).toContain("expected WR 58.0%");
+    expect(wrWarningText(card("A", { wrRaw: 0.528, games: 5000, ata: 3.1, ataResidual: -4.2 }))).toContain("picked earlier than its WR suggests (taken on hype, played in decks that don't use it)");
+    expect(wrWarningText(card("A", { wrRaw: 0.6, games: 120 }))).toContain("low data: 120 games");
+    expect(wrWarningText(card("A", { wrRaw: 0.6, games: 5000 }))).toBe("");
   });
 });

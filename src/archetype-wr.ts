@@ -6,9 +6,10 @@
 import type { Card, DeckWr } from "./model.ts";
 import { colorSet } from "./colors.ts";
 import { points } from "./fields.ts";
+import { WR_LOW_GAMES } from "./wr-warnings.ts";
 
 /** Games in hand within the colours below which the value is a small sample: still shown, marked low data. */
-export const WR_ARCHETYPE_LOW_GAMES = 200;
+export const WR_ARCHETYPE_LOW_GAMES = WR_LOW_GAMES;
 
 /** A card's WR in the decks of `colors` (WUBRG order); lowData: fewer than WR_ARCHETYPE_LOW_GAMES games in hand there. */
 export interface ArchetypeWr extends DeckWr { colors: string; lowData: boolean }

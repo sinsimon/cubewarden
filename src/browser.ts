@@ -28,6 +28,7 @@ import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, enemyLabel } from "./star.ts";
 import { cardTableView } from "./card-table.ts";
 import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES } from "./archetype-wr.ts";
+import { wrWarnings, wrWarningText } from "./wr-warnings.ts";
 import { createWorkspace, cubeAllows, sortCards, type Project, type SearchSource, type SortKey } from "./workspace.ts";
 import { loadHosted, resolveNames } from "./hosted.ts";
 
@@ -94,7 +95,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES,
+  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -179,6 +180,8 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   wrByDeck on search/explain cards: GIH WR per 17Lands deck main colours ({"WB": {gihWr, games, delta}}, delta = points
        above those decks' own WR), sets with public game data only; wrArchetype: the same in the archetype's colours,
        when searching in an archetype or explaining one of its rules/mechanics (null without data; lowData: true under 200 games)
+  wrWarnings on search/explain cards: "lowData" (GIH WR on < 200 games), "pickLate" / "pickEarly" (GIH WR 3+ points
+       above / below what the card's ATA predicts in its set: ataResidual, in points)
   ata = 17Lands average pick when taken (1 = first pick of a pack, lower = earlier; ataPicks = times taken), from the
        set's public draft data: ata<=3, sort "ata" (earliest first)
   wrarch = that WR in archetype in points, in archetype rules and archetype searches (avg(wrarch, member:any) in 2..3.5,

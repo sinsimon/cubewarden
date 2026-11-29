@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { Card } from "../model.ts";
 import { addDetails } from "./cubecobra-details.ts";
+import { ataResiduals } from "./ata.ts";
 import { createHttp, type Http } from "./http.ts";
 import { cardFromPrintings, fetchSets, groupByOracle, isPoolPrinting, pickPrinting, searchAll, type ScryfallSet } from "./scryfall-cards.ts";
 import {
@@ -326,6 +327,7 @@ async function buildShard(http: Http, set: UniverseSet, archive: Archive, draft:
 /**
  * Brings every shard up to date without fetching anything:
  *   - printSets = every set of the universe the card is printed in, from all shards;
+ *   - ataResidual from the set's line of GIH WR on ATA (src/data/ata.ts);
  *   - WR Δ centred on the set's commons and uncommons, from the stored adjusted WR (an older shard's wrAdj, or
  *     the entry's centre + wrDelta); the new centre goes into `entries`.
  * Every card of a shard has its win rates from the shard's own set (or none). Two passes over the files so memory
@@ -347,6 +349,7 @@ async function finishShards(out: string, codes: string[], entries: Map<string, S
     const cards = s.cards as StoredCard[];
     const adjusted = cards.map((c) => storedAdjusted(c, entry?.wr.centre));
     const centre = centreOf(cards.map((c, i) => ({ rarity: c.rarity, adjWr: adjusted[i] })));
+    const residuals = ataResiduals(cards);
     let dirty = false;
     cards.forEach((c, i) => {
       const next = [...new Set(sets.get(c.id))].sort();
@@ -354,6 +357,8 @@ async function finishShards(out: string, codes: string[], entries: Map<string, S
       const delta = deltaOf(adjusted[i], centre);
       if (c.wrAdj !== undefined) { delete c.wrAdj; dirty = true; }
       if (c.wrDelta !== delta) { c.wrDelta = delta; dirty = true; }
+      const residual = residuals.get(c.id);
+      if (c.ataResidual !== residual) { if (residual == null) delete c.ataResidual; else c.ataResidual = residual; dirty = true; }
     });
     if (entry && entry.wr.centre !== centre) entries.set(code, { ...entry, wr: { ...entry.wr, centre } });
     if (dirty) { changed++; await writeAtomic(shardPath(out, code), JSON.stringify(s) + "\n"); }

@@ -323,6 +323,7 @@ vaadin-button.filtered{--vaadin-button-background:var(--hit-bg);--vaadin-button-
 .hinfo{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid var(--line-2);font:600 9px/1 var(--sans);color:var(--ink-3);margin-left:4px;vertical-align:1px}
 .nd{color:var(--ink-3);font-size:11.5px;font-style:italic}
 .lowd{color:var(--ink-3)}.lowd-l{font-size:11px;font-style:italic}
+.wrw{color:var(--near);font-size:11px;margin-right:4px;cursor:help}
 .v-yes{color:var(--ok);font-weight:600}.v-no{color:var(--ink-3)}.v-bad{color:var(--fail);font-weight:600}.v-err{color:var(--error)}
 .empty{padding:40px 16px;text-align:center;color:var(--ink-2)}
 .empty b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
@@ -1760,8 +1761,8 @@ const COLS = [
   { key: "mv", label: "MV", num: true, w: 58, hide: "xs", get: (c) => c.mv, cell: (c) => c.mv },
   { key: "colors", label: "Colours", w: 84, hide: "m", get: (c) => (c.colors.length ? c.colors.length * 10 + "WUBRG".indexOf(c.colors[0]) : 99), cell: (c) => colorPips(c.colors) },
   { key: "set", label: "Set", w: 112, hide: "m", get: (c) => c.set, cell: (c, id) => { const off = offPrinting(c); return `<span class="setc pr${off ? " off" : ""}" data-printing="${id}" role="button" tabindex="0" aria-haspopup="menu" title="${esc(printingTitle(c))}">${esc(printLabel(c))}${off ? " ⚠" : ""} ▾</span>`; } },
-  { key: "wrDelta", label: "WR Δ", num: true, w: 92, src: "wrDelta", get: (c) => c.wrDelta, cell: (c) => (c.wrDelta == null ? '<span class="nd">no data</span>' : wrd(c.wrDelta)) },
-  { key: "wrRaw", label: "Raw WR", num: true, w: 92, hide: "s", src: "wrRaw", get: (c) => c.wrRaw, cell: (c) => (c.wrRaw == null ? '<span class="nd">no data</span>' : E.pct(c.wrRaw)) },
+  { key: "wrDelta", label: "WR Δ", num: true, w: 92, src: "wrDelta", get: (c) => c.wrDelta, cell: (c) => (c.wrDelta == null ? '<span class="nd">no data</span>' : wrWarn(c) + wrd(c.wrDelta)) },
+  { key: "wrRaw", label: "Raw WR", num: true, w: 92, hide: "s", src: "wrRaw", get: (c) => c.wrRaw, cell: (c) => (c.wrRaw == null ? '<span class="nd">no data</span>' : wrWarn(c) + E.pct(c.wrRaw)) },
   { key: "ata", label: "ATA", num: true, w: 76, hide: "m", src: "ata", opt: true, get: (c) => c.ata, cell: (c) => (c.ata == null ? '<span class="nd">no data</span>' : `<span title="${esc(`Taken on average at pick ${c.ata.toFixed(2)} (1 = first pick of a pack), over ${(c.ataPicks || 0).toLocaleString("en")} picks in 17Lands ${(c.wrSet || c.set || "").toUpperCase()} drafts`)}">${c.ata.toFixed(2)}</span>`) },
   { key: "wrArch", label: "WR in archetype", num: true, w: 150, hide: "m", src: "wrArch", opt: true, get: (c) => (archWr.byId[c.id] ? archWr.byId[c.id].delta : null), cell: (c) => archWrCell(c) },
   { key: "ccElo", label: "ELO", num: true, w: 76, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccElo, cell: (c) => (c.ccElo == null ? '<span class="nd">no data</span>' : Math.round(c.ccElo).toLocaleString("en")) },
@@ -1779,7 +1780,13 @@ function archWrCell(c) {
   if (!w) return `<span class="nd" title="${esc(`No WR in ${archWr.colors} decks: no 17Lands game in them with the card in hand, or no public 17Lands game data for the card's set`)}">no data</span>`;
   const low = w.lowData ? ` Low data: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand, a small sample.` : "";
   const title = `${w.colors} decks: GIH WR ${E.pct(w.gihWr)} over ${w.games.toLocaleString("en")} games in hand, ${wrd(w.delta)} points against those decks overall. ${w.rank} of ${w.of} cards of this archetype with a value.${low}`;
-  return `<span class="${w.lowData ? "lowd" : ""}" title="${esc(title)}">${w.lowData ? '<span class="lowd-l">low data</span> ' : ""}${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
+  return `${wrWarn(c, w.games)}<span class="${w.lowData ? "lowd" : ""}" title="${esc(title)}">${w.lowData ? '<span class="lowd-l">low data</span> ' : ""}${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
+}
+/** A small ⚠ before a win-rate cell when E.wrWarnings has a reason (low data, pick order far from the WR); its tooltip names them.
+ *  games: what the shown value rests on (default the card's GIH games). */
+function wrWarn(c, games) {
+  const t = E.wrWarningText(c, games === undefined ? c.games : games);
+  return t ? `<span class="wrw" title="${esc(t)}" aria-label="${esc(t)}">⚠</span>` : "";
 }
 function valueKey(res, id) {
   if (!res || !res.perCard || !(id in res.perCard)) return null;

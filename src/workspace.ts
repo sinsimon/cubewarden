@@ -4,6 +4,7 @@
  */
 import type { Card, Condition, Config, Constraint, DeckWr, Filter, Measure, Mechanic, Printing, Rule, Scope } from "./model.ts";
 import { wrInArchetype, type ArchetypeWr } from "./archetype-wr.ts";
+import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
 import { WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Report, type Result, type SharedSummary } from "./evaluate.ts";
@@ -68,6 +69,8 @@ export interface CardSummary {
   wrByDeck?: Record<string, DeckWr>; wrArchetype?: ArchetypeWr | null;
   /** 17Lands average pick when taken and times taken (see Card.ata), when the card's set has public draft data. */
   ata?: number; ataPicks?: number;
+  /** GIH WR minus the WR its ATA predicts in its set, in points; wrWarnings: lowData (< 200 games), pickLate, pickEarly. */
+  ataResidual?: number; wrWarnings: WrWarning[];
 }
 
 export interface Explanation extends Finding {
@@ -106,6 +109,8 @@ export function summarizeCard(c: Card, archetypeColors?: string): CardSummary {
     id: c.id, name: c.name, colors: c.colors, type: c.type, mv: c.mv, wrDelta: c.wrDelta ?? null, set: c.set,
     ...(c.wrByDeck ? { wrByDeck: c.wrByDeck } : {}),
     ...(c.ata != null ? { ata: c.ata, ataPicks: c.ataPicks ?? 0 } : {}),
+    ...(c.ataResidual != null ? { ataResidual: c.ataResidual } : {}),
+    wrWarnings: wrWarnings(c),
     ...(archetypeColors ? { wrArchetype: wrInArchetype(c, archetypeColors) } : {}),
   };
 }

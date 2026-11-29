@@ -163,6 +163,8 @@ export interface Card {
    *  public draft data of one set; lower = picked earlier. ataPicks = how many times it was taken there. */
   ata?: number | null;
   ataPicks?: number | null;
+  /** GIH WR minus the WR the set's pick order predicts at the card's ATA, in points (see src/data/ata.ts). */
+  ataResidual?: number | null;
   ccElo?: number | null;
   ccCubes?: number | null;
   ccPicks?: number | null;
