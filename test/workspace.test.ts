@@ -387,6 +387,7 @@ describe("archetypes", () => {
     expect(() => w.setArchetype({ id: "mono", colors: "W" })).toThrowError(/2 to 5 colours/);
     expect(() => w.setArchetype({ id: "wu", colors: "WUX" })).toThrowError(/W, U, B, R, G/);
     expect(() => w.setArchetype({ id: "Bad Id", colors: "WU" })).toThrowError(/lower-case letters, digits and dashes/);
+    expect(() => w.setArchetype({ id: "", colors: "WU" })).toThrowError(/lower-case letters, digits and dashes/);
     expect(() => w.setArchetype({ id: "wu", colors: "" })).toThrowError(/2 to 5 colours/);
     expect(w.archetypes().map((a) => [a.id, a.colors])).toEqual([["wu", "WU"]]);
     expect(calls).toBe(0);

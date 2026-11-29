@@ -453,7 +453,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
     setArchetype(input: ArchetypeInput): ArchetypeLine {
       const old = project.config.archetypes.find((x) => x.id === input.id);
       if (!old) {
-        if (slug(input.id) !== input.id) throw new Error(`Archetype id "${input.id}": use lower-case letters, digits and dashes (e.g. wb-control)`);
+        if (!input.id || slug(input.id) !== input.id) throw new Error(`Archetype id "${input.id}": use lower-case letters, digits and dashes (e.g. wb-control)`);
         if (input.colors === undefined) throw new Error(`New archetype "${input.id}" needs colours (2 to 5 of W, U, B, R, G)`);
       }
       const colors = input.colors !== undefined ? archetypeColors(input.colors) : old!.colors;
