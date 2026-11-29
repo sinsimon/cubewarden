@@ -64,3 +64,44 @@ describe.skipIf(!hasUv)("scripts/winrates.py on an archive", () => {
     expect(r.cards.Plains).toBeUndefined();
   }, 120_000);
 });
+
+// scripts/picks.py: the 17Lands draft_data archive (one row per pick) → each card's average pick when taken (ATA).
+const PICKS = join(SCRIPT_DIR, "picks.py");
+
+describe.skipIf(!hasPython)("scripts/picks.py summary", () => {
+  it("gives each card its picks and ATA = mean pick number (1-based), two decimals; basics left out", () => {
+    const code = `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(SCRIPT_DIR)})
+import picks
+print(json.dumps(picks.summarize({"Card A": (3, 7), "Card B": (1, 14), "Plains": (5, 60)})))`;
+    const r = JSON.parse(execFileSync("python3", ["-I", "-c", code]).toString());
+    expect(r).toEqual({ picks: 4, cards: { "Card A": { picks: 3, ata: 2.33 }, "Card B": { picks: 1, ata: 14 } } });
+  });
+});
+
+/** A tiny draft archive: pick_number is 0-based; pick_2 is the second card of a Pick Two Draft pick (empty otherwise). */
+function draftArchive(dir: string): string {
+  const rows = [
+    'expansion,event_type,draft_id,pack_number,pick_number,pick,pick_2,"pack_card_Lord Dregg, Insect Invader",pack_card_Card B',
+    'TST,PremierDraft,d1,0,0,"Lord Dregg, Insect Invader",,1,1',
+    "TST,PremierDraft,d1,0,1,Card B,,0,1",
+    "TST,PremierDraft,d2,1,2,Card B,,0,1",
+    'TST,PremierDraft,d3,0,4,Card B,"Lord Dregg, Insect Invader",1,1',
+    "TST,PremierDraft,d3,0,5,Plains,,0,0",
+  ];
+  const path = join(dir, "draft_data.csv.gz");
+  writeFileSync(path, gzipSync(rows.join("\n") + "\n"));
+  return path;
+}
+
+describe.skipIf(!hasUv)("scripts/picks.py on an archive", () => {
+  it("counts every card taken, pick and pick_2, at its 1-based pick number", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cubewarden-ata-"));
+    const out = join(dir, "out.json");
+    execFileSync("uv", ["run", "--quiet", "--with", "duckdb", "python", PICKS, "--event", "TST", "--archive", draftArchive(dir), "--out", out], { stdio: "pipe" });
+    const r = JSON.parse(readFileSync(out, "utf8"));
+    expect(r).toMatchObject({ event: "TST", format: "PremierDraft", picks: 5 });
+    expect(r.cards).toEqual({ "Lord Dregg, Insect Invader": { picks: 2, ata: 3 }, "Card B": { picks: 3, ata: 3.33 } });
+  }, 120_000);
+});

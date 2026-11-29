@@ -9,3 +9,4 @@ cubewarden.json
 data.js
 web/dist/
 site/
+__pycache__/

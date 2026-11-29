@@ -24,19 +24,22 @@ const printingOf = (c: Card): Printing => ({ set: c.set!, number: c.number, scry
  * One card per oracle id from several set files. printings: each set file's printing of the card, newest set first,
  * after the CubeCobra list's. Win rates: the set the cube shows the card in when that set is
  * loaded, else the most recently released loaded set that has them. printSets: union. The WR Δ and wrByDeck travel
- * with their wrSet: each set file has the WR Δ centred on that set already.
+ * with their wrSet: each set file has the WR Δ centred on that set already. ATA: the set the cube shows the card in when
+ * that set file has one, else the newest set file that has one.
  */
 export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<string, Card> = {}): Card[] {
   const released = Object.fromEntries(index.sets.map((s) => [s.code, s.released]));
   const ordered = [...shards].sort((a, b) => (released[b.set] || "").localeCompare(released[a.set] || ""));
   const out = new Map<string, Card>();
   const wrBySet = new Map<string, Map<string, Card>>();
+  const ataBySet = new Map<string, Map<string, Card>>();
   for (const sh of ordered) {
     for (const c of sh.cards) {
       if (c.wrDelta != null || c.wrRaw != null) {
         if (!wrBySet.has(c.id)) wrBySet.set(c.id, new Map());
         wrBySet.get(c.id)!.set(sh.set, c);
       }
+      if (c.ata != null) (ataBySet.get(c.id) ?? ataBySet.set(c.id, new Map()).get(c.id)!).set(sh.set, c);
       const seen = out.get(c.id);
       if (!seen) { out.set(c.id, { ...c, printings: c.set ? [printingOf(c)] : [] }); continue; }
       if (c.set && !seen.printings!.some((x) => x.set === c.set && x.number === c.number)) seen.printings!.push(printingOf(c));
@@ -44,12 +47,14 @@ export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<
       if (seen.wrDelta == null && seen.wrRaw == null && (c.wrDelta != null || c.wrRaw != null)) {
         Object.assign(seen, { wrDelta: c.wrDelta, wrRaw: c.wrRaw, games: c.games, wrSet: c.wrSet, wrByDeck: c.wrByDeck });
       }
+      if (seen.ata == null && c.ata != null) Object.assign(seen, { ata: c.ata, ataPicks: c.ataPicks });
     }
   }
   for (const [id, cc] of Object.entries(cubeCards)) {
     const base = out.get(id);
     if (!base) { out.set(id, cc); continue; }
     const own = cc.set ? wrBySet.get(id)?.get(cc.set) : undefined;
+    const ownAta = cc.set ? ataBySet.get(id)?.get(cc.set) : undefined;
     out.set(id, {
       ...base,
       set: cc.set ?? base.set, number: cc.number ?? base.number, rarity: cc.rarity ?? base.rarity,
@@ -59,6 +64,7 @@ export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<
       printings: cc.set ? [printingOf({ ...base, ...cc, image: cc.image ?? base.image }), ...(base.printings || []).filter((x) => x.set !== cc.set || x.number !== cc.number)] : base.printings,
       ...(cc.ccTags?.length ? { ccTags: cc.ccTags } : {}),
       ...(own ? { wrDelta: own.wrDelta, wrRaw: own.wrRaw, games: own.games, wrSet: own.wrSet, wrByDeck: own.wrByDeck } : {}),
+      ...(ownAta ? { ata: ownAta.ata, ataPicks: ownAta.ataPicks } : {}),
     });
   }
   return [...out.values()];

@@ -30,10 +30,10 @@ const TERM_KEYS: Record<string, Condition["field"] | "is"> = {
   mv: "mv", cmc: "mv", manavalue: "mv", spellmv: "spellMv", pow: "power", power: "power", tou: "toughness", toughness: "toughness",
   c: "colors", color: "colors", colors: "colors", ncolors: "colorCount", is: "is", r: "rarity", rarity: "rarity",
   s: "set", set: "set", e: "set", edition: "set", wr: "wrDelta", wrraw: "wrRaw", gih: "wrRaw", wrarch: "wrArch",
-  games: "games", elo: "ccElo", cubes: "ccCubes", picks: "ccPicks", member: "member", tag: "ccTag",
+  games: "games", ata: "ata", elo: "ccElo", cubes: "ccCubes", picks: "ccPicks", member: "member", tag: "ccTag",
 };
 const RARITY: Record<string, string> = { c: "common", u: "uncommon", r: "rare", m: "mythic" };
-const KNOWN_KEYS = "otag:, t:, o:, kw:, m:, mv, spellmv, pow, tou, c=, s:, r:, wr, wrraw, wrarch, elo, cubes, picks, tag:, member:";
+const KNOWN_KEYS = "otag:, t:, o:, kw:, m:, mv, spellmv, pow, tou, c=, s:, r:, wr, wrraw, wrarch, ata, elo, cubes, picks, tag:, member:";
 
 function termToCond(tok: string): Condition {
   let neg = false, t = tok;
@@ -184,11 +184,11 @@ function insideParens(s: string, name: string): string | null {
 }
 
 const MEASURE_METRIC: Record<string, Metric> = {
-  wr: "wrDelta", wrraw: "wrRaw", gih: "wrRaw", wrarch: "wrArch", mv: "mv", pow: "power", power: "power",
+  wr: "wrDelta", wrraw: "wrRaw", gih: "wrRaw", wrarch: "wrArch", ata: "ata", mv: "mv", pow: "power", power: "power",
   elo: "ccElo", cubes: "ccCubes", picks: "ccPicks",
 };
 const METRIC_TEXT: Record<Metric, string> = {
-  wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", mv: "mv", power: "pow", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", colorCount: "ncolors",
+  wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", ata: "ata", mv: "mv", power: "pow", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", colorCount: "ncolors",
 };
 
 const CURVE_HELP = "write mana value:target, e.g. 2:5..7, 1-3:8..10, 6+:0..2 or 2:20%..30%";
@@ -309,7 +309,7 @@ export function parseRule(src: string): RuleBody {
 // ---------- writing ----------
 const TEXT_KEY: Partial<Record<Condition["field"], string>> = {
   tag: "otag", keyword: "kw", type: "t", text: "o", manaCost: "m", mv: "mv", spellMv: "spellmv", power: "pow", toughness: "tou",
-  colorCount: "ncolors", rarity: "r", set: "s", wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", games: "games", ccElo: "elo",
+  colorCount: "ncolors", rarity: "r", set: "s", wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", games: "games", ata: "ata", ccElo: "elo",
   ccCubes: "cubes", ccPicks: "picks", member: "member", ccTag: "tag",
 };
 const RARITY_LETTER: Record<string, string> = { common: "common", uncommon: "uncommon", rare: "rare", mythic: "mythic" };

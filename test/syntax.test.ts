@@ -148,6 +148,10 @@ describe("measures", () => {
     expect(parseFilter("wrarch>=2").items).toEqual([{ field: "wrArch", op: ">=", value: 2 }]);
     expect(() => parseRule("avg(wrarch) >= 2%")).toThrowError(/points/);
   });
+  it("reads ata, the 17Lands average pick when taken, as a filter and a metric", () => {
+    expect(parseFilter("ata<=3").items).toEqual([{ field: "ata", op: "<=", value: 3 }]);
+    expect(parseRule("avg(ata, member:any) <= 4")).toMatchObject({ measure: { kind: "avg", metric: "ata" }, constraint: { kind: "max", max: 4 } });
+  });
   it("rejects an unknown metric and lists the known ones", () => {
     expect(() => parseRule("avg(speed) >= 3")).toThrowError(/Unknown metric "speed".*wr, wrraw, mv/);
   });
@@ -168,6 +172,8 @@ describe("writing rules back as text", () => {
     "avg(wrraw) in 54%..62%",
     "avg(wrarch, member:any) in 2..3.5",
     "count(wrarch>=2)",
+    "count(ata<=3)",
+    "avg(ata, member:any) <= 4",
     "avg(mv, t:creature) <= 3",
     "every(s:fdn,trk)",
     "every(mv, t:creature) <= 5",

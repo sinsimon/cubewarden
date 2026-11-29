@@ -11,6 +11,8 @@
  * next run. Whatever happens it ends with printSets, WR Δ and index.json, so a partial result can be published.
  * A set that fails keeps its old shard; the run goes on and reports the failure.
  *
+ * Pick order (Card.ata, ataPicks): the set's Public Dataset draft data archive (scripts/picks.py), rebuilt when that
+ * archive appears or changes; kept as is otherwise.
  * Win rates of a set, in order: the Public Dataset archive (scripts/winrates.py, exact adjusted WR);
  * 17Lands Card Ratings while the set is recent (approximate adjusted WR, see adjustedFromPairs); else none.
  * Existing win rates are never replaced by nothing: when a refresh finds no data, the old values stay.
@@ -54,9 +56,13 @@ export const DEFAULT_BUDGET_MINUTES = 300;
 const CACHE_MAX_AGE_DAYS = 3;
 /** The 17Lands game data archive; the same URL as GAME_URL in scripts/winrates.py. */
 const ARCHIVE_URL = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{event}.{format}.csv.gz";
-/** scripts/winrates.py, seen from src/data/ (sources) or from dist/ (the bundled CLI). */
-const WINRATES_SCRIPT = ["../../scripts/winrates.py", "../scripts/winrates.py"]
-  .map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? "scripts/winrates.py";
+/** The 17Lands draft data archive (one row per pick); the same URL as DRAFT_URL in scripts/picks.py. */
+const DRAFT_URL = "https://data.17landscapes.com/analysis_data/draft_data/draft_data_public.{event}.{format}.csv.gz";
+/** A script of scripts/, seen from src/data/ (sources) or from dist/ (the bundled CLI). */
+const script = (name: string) => [`../../scripts/${name}`, `../scripts/${name}`]
+  .map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? `scripts/${name}`;
+const WINRATES_SCRIPT = script("winrates.py");
+const PICKS_SCRIPT = script("picks.py");
 const SCRIPT_TIMEOUT_MS = 60 * 60 * 1000;
 
 export type WrSource = "game-data" | "card-ratings" | null;
@@ -65,6 +71,8 @@ export interface SetEntry {
   /** centre: mean adjusted WR (a fraction) of the set's commons and uncommons; a card's wrDelta is its adjusted WR
    *  minus the centre, in points. */
   wr: { source: WrSource; asOf: string | null; games: number | null; centre?: number | null };
+  /** Pick order (Card.ata) from the 17Lands draft data archive: its date and how many picks it holds. */
+  ata?: { asOf: string | null; picks: number | null };
 }
 export interface DataIndex { version: 1; builtAt: string; sets: SetEntry[] }
 export interface Shard { set: string; builtAt: string; cards: Card[] }
@@ -102,7 +110,10 @@ export interface PublishResult {
 const utcToday = () => new Date().toISOString().slice(0, 10);
 const daysBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) / 86_400_000;
 const shardPath = (out: string, code: string) => join(out, "sets", `${code}.json`);
-const archiveUrl = (code: string) => { const e = eventOf(code); return ARCHIVE_URL.replace("{event}", e.event).replace("{format}", e.format); };
+const urlOf = (template: string, code: string) => { const e = eventOf(code); return template.replace("{event}", e.event).replace("{format}", e.format); };
+const archiveUrl = (code: string) => urlOf(ARCHIVE_URL, code);
+const draftUrl = (code: string) => urlOf(DRAFT_URL, code);
+const NO_ARCHIVE: Archive = { exists: false, lastModified: null, size: null };
 
 async function writeAtomic(path: string, text: string): Promise<void> {
   await mkdir(join(path, ".."), { recursive: true });
@@ -131,12 +142,14 @@ export async function candidates(http: Http, today: string): Promise<UniverseSet
 }
 
 
-/** Why a set must be rebuilt and its priority (0 = first), or null when its shard is current. */
-export function rebuildReason(set: UniverseSet, entry: SetEntry | undefined, hasShard: boolean, archive: Archive, today: string, all = false): { reason: string; priority: number } | null {
+/** Why a set must be rebuilt and its priority (0 = first), or null when its shard is current. draft = its draft data archive. */
+export function rebuildReason(set: UniverseSet, entry: SetEntry | undefined, hasShard: boolean, archive: Archive, today: string, all = false, draft: Archive = NO_ARCHIVE): { reason: string; priority: number } | null {
   if (all) return { reason: "--all", priority: 0 };
   if (!hasShard || !entry) return { reason: "no shard", priority: 0 };
   if (archive.exists && entry.wr.source !== "game-data") return { reason: "17Lands archive appeared", priority: 1 };
   if (archive.exists && archive.lastModified && entry.wr.asOf && archive.lastModified > entry.wr.asOf) return { reason: `17Lands archive updated ${archive.lastModified}`, priority: 1 };
+  if (draft.exists && !entry.ata?.asOf) return { reason: "17Lands draft archive appeared", priority: 1 };
+  if (draft.exists && draft.lastModified && draft.lastModified > entry.ata!.asOf!) return { reason: `17Lands draft archive updated ${draft.lastModified}`, priority: 1 };
   if (daysBetween(set.released, today) <= RECENT_DAYS && daysBetween(entry.builtAt, today) >= RECENT_REFRESH_DAYS) return { reason: "recent set", priority: 2 };
   if (daysBetween(entry.builtAt, today) > STALE_DAYS) return { reason: `shard from ${entry.builtAt}`, priority: 3 };
   return null;
@@ -153,27 +166,33 @@ interface ScriptOutput {
 }
 
 /**
- * Runs scripts/winrates.py on the set's archive; the result is cached by event, format and archive date. A cached
- * result from before the per-deck tallies (no decks) is read again from the archive.
+ * Runs a script of scripts/ (winrates.py or picks.py) on one of the set's archives; the result is cached under
+ * `<cache>/<dir>/` by event, format and archive date. A cached result that `usable` rejects (written by an older
+ * script) is read again from the archive.
  */
-async function runWinratesScript(code: string, archive: Archive, o: PublishOptions): Promise<ScriptOutput> {
+async function runArchiveScript<T>(path: string, dir: string, code: string, archive: Archive, o: PublishOptions, usable: (t: T) => boolean): Promise<T> {
   const { event, format } = eventOf(code);
-  const cached = join(o.cacheDir, "winrates", `${event}.${format}.${archive.lastModified}.json`);
-  const hit = o.refresh ? null : await readJson<ScriptOutput>(cached);
-  if (hit?.decks) return hit;
-  if (!existsSync(WINRATES_SCRIPT)) throw new Error(`${WINRATES_SCRIPT} not found: game-data win rates need a clone of the repository`);
-  o.log?.(`    17Lands archive ${event}.${format} (${archive.size ? Math.round(archive.size / 1e6) + " MB" : "size unknown"})`);
+  const name = `scripts/${path.split("/").pop()}`;
+  const cached = join(o.cacheDir, dir, `${event}.${format}.${archive.lastModified}.json`);
+  const hit = o.refresh ? null : await readJson<T>(cached);
+  if (hit && usable(hit)) return hit;
+  if (!existsSync(path)) throw new Error(`${path} not found: 17Lands archives need a clone of the repository`);
+  o.log?.(`    17Lands ${dir === "picks" ? "draft" : "game"} archive ${event}.${format} (${archive.size ? Math.round(archive.size / 1e6) + " MB" : "size unknown"})`);
   try {
-    await promisify(execFile)("uv", ["run", "--quiet", "--with", "duckdb", "python", WINRATES_SCRIPT, "--event", event, "--format", format, "--out", cached],
+    await promisify(execFile)("uv", ["run", "--quiet", "--with", "duckdb", "python", path, "--event", event, "--format", format, "--out", cached],
       { timeout: SCRIPT_TIMEOUT_MS, maxBuffer: 16 << 20 });
   } catch (e) {
     const stderr = String((e as { stderr?: string }).stderr || "").trim().split("\n").slice(-3).join(" | ");
-    throw new Error(`scripts/winrates.py failed for ${event}.${format}: ${stderr || (e instanceof Error ? e.message : e)}`);
+    throw new Error(`${name} failed for ${event}.${format}: ${stderr || (e instanceof Error ? e.message : e)}`);
   }
-  const out = await readJson<ScriptOutput>(cached);
-  if (!out) throw new Error(`scripts/winrates.py wrote no result for ${event}`);
+  const out = await readJson<T>(cached);
+  if (!out) throw new Error(`${name} wrote no result for ${event}`);
   return out;
 }
+
+/** scripts/winrates.py on the game data archive; a result from before the per-deck tallies (no decks) is redone. */
+const runWinratesScript = (code: string, archive: Archive, o: PublishOptions) =>
+  runArchiveScript<ScriptOutput>(WINRATES_SCRIPT, "winrates", code, archive, o, (t) => !!t.decks);
 
 async function gameDataWinRates(http: Http, code: string, cards: Card[], archive: Archive, o: PublishOptions): Promise<SetWinRates> {
   const r = await runWinratesScript(code, archive, o);
@@ -231,35 +250,74 @@ async function winRatesFor(http: Http, set: UniverseSet, cards: Card[], archive:
   if (archive.exists && (o.all || !current || !hasData(carried))) return gameDataWinRates(http, set.code, cards, archive, o);
   if (archive.exists) return carried;
   if (daysBetween(set.released, today) <= RECENT_DAYS) {
-    const fresh = await cardRatingsWinRates(http, set.code, cards);
+    // Card Ratings unreachable: the win rates already published stay, as when it answers with no games.
+    const fresh = await cardRatingsWinRates(http, set.code, cards).catch((e) => {
+      if (!hasData(carried)) throw e;
+      o.log?.(`    17Lands Card Ratings not read (${e instanceof Error ? e.message : e}): win rates kept from ${carried.wr.asOf}`);
+      return carried;
+    });
     return hasData(fresh) || !hasData(carried) ? fresh : carried;
   }
   return carried;
 }
 
+// ---- pick order of one set ----------------------------------------------------------------------
+
+interface SetPicks { byId: Record<string, { ata: number; picks: number }>; ata: SetEntry["ata"] | undefined }
+interface PicksOutput { asOf: string; picks: number; cards: Record<string, { picks: number; ata: number }> }
+
+/** The old shard's pick order, for a set whose draft archive has not changed. */
+function carriedPicks(shard: Shard | null, entry: SetEntry | undefined): SetPicks {
+  const byId: SetPicks["byId"] = {};
+  for (const c of shard?.cards || []) if (c.ata != null) byId[c.id] = { ata: c.ata, picks: c.ataPicks ?? 0 };
+  return { byId, ata: entry?.ata };
+}
+
+/**
+ * ATA and picks per card from the set's draft data archive (scripts/picks.py), matched by name like the win rates;
+ * the old shard's values while the archive has not changed, or when the set has none.
+ */
+async function picksFor(http: Http, code: string, cards: Card[], draft: Archive, old: { shard: Shard | null; entry: SetEntry | undefined }, o: PublishOptions): Promise<SetPicks> {
+  const carried = carriedPicks(old.shard, old.entry);
+  const asOf = old.entry?.ata?.asOf;
+  const current = draft.lastModified != null && asOf != null && draft.lastModified <= asOf;
+  if (!draft.exists || (current && !o.all && Object.keys(carried.byId).length)) return carried;
+  const r = await runArchiveScript<PicksOutput>(PICKS_SCRIPT, "picks", code, draft, o, (t) => !!t.cards);
+  const { printedNamesFrom } = eventOf(code);
+  const match = nameMatcher(cards, code, printedNamesFrom ? await printedNames(http, printedNamesFrom) : new Map());
+  const byId: SetPicks["byId"] = {};
+  for (const [name, p] of Object.entries(r.cards)) {
+    const id = match(name);
+    if (id && (!byId[id] || byId[id].picks < p.picks)) byId[id] = { ata: p.ata, picks: p.picks };
+  }
+  return { byId, ata: { asOf: r.asOf, picks: r.picks } };
+}
+
 // ---- one shard --------------------------------------------------------------------------------
 
-async function buildShard(http: Http, set: UniverseSet, archive: Archive, old: { shard: Shard | null; entry: SetEntry | undefined }, o: PublishOptions, today: string) {
+async function buildShard(http: Http, set: UniverseSet, archive: Archive, draft: Archive, old: { shard: Shard | null; entry: SetEntry | undefined }, o: PublishOptions, today: string) {
   const prints = (await searchAll(http, `set:${set.code}`)).filter((p) => p.set === set.code && isPoolPrinting(p));
   const groups = groupByOracle(prints);
   const base = [...groups.values()].map((p) => cardFromPrintings(p, pickPrinting(p)));
   const { cards: detailed, missing } = await addDetails(http, base, new Map([...groups].map(([id, p]) => [id, p.map((x) => x.id)])));
   const w = await winRatesFor(http, set, detailed, archive, old, o, today);
+  const p = await picksFor(http, set.code, detailed, draft, old, o);
   const oldPrintSets = new Map((old.shard?.cards || []).map((c) => [c.id, c.printSets]));
   const centre = centreOf(detailed.map((c) => ({ rarity: c.rarity, adjWr: w.byId[c.id]?.adjWr ?? null })));
   const cards = detailed
     .map((c): Card => {
       const r = w.byId[c.id];
       return { ...c, printSets: oldPrintSets.get(c.id) ?? c.printSets, wrSet: r ? set.code : null, wrRaw: r?.gihWr ?? null, wrDelta: deltaOf(r?.adjWr, centre), games: r?.games ?? null,
-        ...(r?.byDeck ? { wrByDeck: r.byDeck } : {}) };
+        ...(r?.byDeck ? { wrByDeck: r.byDeck } : {}), ...(p.byId[c.id] ? { ata: p.byId[c.id].ata, ataPicks: p.byId[c.id].picks } : {}) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const shard: Shard = { set: set.code, builtAt: today, cards };
-  const entry: SetEntry = { code: set.code, name: set.name, released: set.released, cards: cards.length, builtAt: today, wr: { ...w.wr, centre } };
+  const entry: SetEntry = { code: set.code, name: set.name, released: set.released, cards: cards.length, builtAt: today, wr: { ...w.wr, centre }, ...(p.ata ? { ata: p.ata } : {}) };
   const withWr = cards.filter((c) => c.wrRaw != null).length;
   o.log?.(`    ${cards.length} cards, ${missing.length} unknown to CubeCobra, win rates: ${w.wr.source ?? "none"}` +
     (w.wr.source ? ` as of ${w.wr.asOf}, ${withWr} cards ≥ ${MIN_GAMES} games` : "") +
-    (w.unmatched.length ? `, ${w.unmatched.length} 17Lands names not in the set (${w.unmatched.slice(0, 5).join(", ")}${w.unmatched.length > 5 ? ", …" : ""})` : ""));
+    (w.unmatched.length ? `, ${w.unmatched.length} 17Lands names not in the set (${w.unmatched.slice(0, 5).join(", ")}${w.unmatched.length > 5 ? ", …" : ""})` : "") +
+    (p.ata ? `; ATA of ${Object.keys(p.byId).length} cards, draft data as of ${p.ata.asOf}` : ""));
   return { shard, entry };
 }
 
@@ -317,7 +375,7 @@ export async function recentre(outDir: string): Promise<{ sets: number; changed:
   return { sets: readable.length, changed };
 }
 
-interface Planned { set: UniverseSet; reason: string; priority: number; archive: Archive }
+interface Planned { set: UniverseSet; reason: string; priority: number; archive: Archive; draft: Archive }
 
 /**
  * Which candidates are in the universe, and which of those need a rebuild, in priority order. A candidate that
@@ -330,12 +388,14 @@ async function plan(http: Http, sets: UniverseSet[], entries: Map<string, SetEnt
     const entry = entries.get(set.code);
     try {
       const archive = await http.head(archiveUrl(set.code));
-      const live = !archive.exists && daysBetween(set.released, today) <= RECENT_DAYS && await hasLiveRatings(http, set.code);
-      if (!archive.exists && !live && !entry?.wr.source) continue;
+      // A set once in stays in: Card Ratings are asked only about a recent set not in yet.
+      const member = archive.exists || !!entry?.wr.source || (daysBetween(set.released, today) <= RECENT_DAYS && await hasLiveRatings(http, set.code));
+      if (!member) continue;
       members.push(set);
       if (o.only && !o.only.includes(set.code)) { result.kept++; continue; }
-      const r = rebuildReason(set, entry, existsSync(shardPath(o.outDir, set.code)), archive, today, o.all);
-      if (r) todo.push({ set, archive, ...r });
+      const draft = await http.head(draftUrl(set.code));
+      const r = rebuildReason(set, entry, existsSync(shardPath(o.outDir, set.code)), archive, today, o.all, draft);
+      if (r) todo.push({ set, archive, draft, ...r });
       else result.kept++;
     } catch (e) {
       if (entry) members.push(set);
@@ -373,7 +433,7 @@ export async function publish(o: PublishOptions): Promise<PublishResult> {
   log(`Universe: ${members.length} released sets with 17Lands Premier Draft data (of ${sets.length} candidates since ${CANDIDATES_SINCE}): ` +
     members.map((s) => s.code).join(" "));
   log(`${todo.length} set(s) to rebuild, ${result.kept} current`);
-  for (const [i, { set, reason, archive }] of todo.entries()) {
+  for (const [i, { set, reason, archive, draft }] of todo.entries()) {
     if (Date.now() - started > budgetMs) {
       result.deferred = todo.slice(i).map((p) => p.set.code);
       log(`Time budget spent: ${result.deferred.length} set(s) left for the next run`);
@@ -383,7 +443,7 @@ export async function publish(o: PublishOptions): Promise<PublishResult> {
     log(`${set.code} (${set.name}, ${set.released}, ${set.setType}): ${reason}`);
     try {
       const t0 = Date.now();
-      const { shard, entry } = await buildShard(http, set, archive, old, o, today);
+      const { shard, entry } = await buildShard(http, set, archive, draft, old, o, today);
       await writeAtomic(shardPath(o.outDir, set.code), JSON.stringify(shard) + "\n");
       entries.set(set.code, entry);
       result.built.push({ code: set.code, reason, cards: entry.cards, wr: entry.wr, seconds: Math.round((Date.now() - t0) / 1000) });

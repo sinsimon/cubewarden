@@ -66,6 +66,8 @@ export interface CheckResult {
 export interface CardSummary {
   id: string; name: string; colors: string; type: string; mv: number; wrDelta: number | null; set: string | null;
   wrByDeck?: Record<string, DeckWr>; wrArchetype?: ArchetypeWr | null;
+  /** 17Lands average pick when taken and times taken (see Card.ata), when the card's set has public draft data. */
+  ata?: number; ataPicks?: number;
 }
 
 export interface Explanation extends Finding {
@@ -103,6 +105,7 @@ export function summarizeCard(c: Card, archetypeColors?: string): CardSummary {
   return {
     id: c.id, name: c.name, colors: c.colors, type: c.type, mv: c.mv, wrDelta: c.wrDelta ?? null, set: c.set,
     ...(c.wrByDeck ? { wrByDeck: c.wrByDeck } : {}),
+    ...(c.ata != null ? { ata: c.ata, ataPicks: c.ataPicks ?? 0 } : {}),
     ...(archetypeColors ? { wrArchetype: wrInArchetype(c, archetypeColors) } : {}),
   };
 }
@@ -513,8 +516,10 @@ export function cubeAllows(config: Config): (c: Card) => boolean {
 export const SEARCH_SOURCES = ["all", "maybeboard"] as const;
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
 
-/** Sort keys for search results; numbers sort high to low (mv low to high), missing values last, then by name. */
-export const SORT_KEYS = { cubes: "ccCubes", elo: "ccElo", picks: "ccPicks", wr: "wrDelta", wrraw: "wrRaw", mv: "mv", name: "name" } as const;
+/** Sort keys for search results; numbers sort high to low (mv and ata low to high), missing values last, then by name. */
+export const SORT_KEYS = { cubes: "ccCubes", elo: "ccElo", picks: "ccPicks", wr: "wrDelta", wrraw: "wrRaw", ata: "ata", mv: "mv", name: "name" } as const;
+/** Sorted low to high: a lower mana value or an earlier pick comes first. */
+const LOW_FIRST = new Set<string>(["mv", "ata"]);
 export type SortKey = keyof typeof SORT_KEYS;
 
 /** A sort key, or a value per card (sorted like the metrics: high to low, missing last, then by name). */
@@ -526,7 +531,7 @@ export function sortCards<T extends Card>(cards: T[], key: SortKey | ((c: Card) 
     if (f !== "name") {
       const x = val(a), y = val(b);
       if (x == null || y == null) { if (x != null) return -1; if (y != null) return 1; }
-      else if (x !== y) return f === "mv" ? x - y : y - x;
+      else if (x !== y) return typeof f === "string" && LOW_FIRST.has(f) ? x - y : y - x;
     }
     return a.name.localeCompare(b.name);
   });

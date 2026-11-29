@@ -938,6 +938,7 @@ function wrd(v) { return E.METRICS.wrDelta.format(v); }
 const TIP = {
   wrDelta: "WR Δ: 17Lands win rate when drawn, adjusted for the strength of the decks the card was in, in points above or below the typical common/uncommon of its set",
   wrRaw: "Raw WR: 17Lands GIH win rate, games where the card was in hand",
+  ata: "ATA: 17Lands average taken at, the mean pick number when the card was taken (1 = first pick of a pack); lower = picked earlier",
   wrArch: "WR in archetype: 17Lands GIH win rate in decks of this archetype's main colours (splash included), in points above those decks' own win rate, and the card's rank among this archetype's cards with a value",
   members: "Mechanics are named filters. A card that matches at least one is a member of the archetype. Rules count them with member:<mechanic>, and the CSV can tag cards with them for CubeCobra. Pool: nonland cards in its colours plus colourless",
   noData: "Cards with no WR Δ (no 17Lands data for their set). They are left out of the averages",
@@ -1761,6 +1762,7 @@ const COLS = [
   { key: "set", label: "Set", w: 112, hide: "m", get: (c) => c.set, cell: (c, id) => { const off = offPrinting(c); return `<span class="setc pr${off ? " off" : ""}" data-printing="${id}" role="button" tabindex="0" aria-haspopup="menu" title="${esc(printingTitle(c))}">${esc(printLabel(c))}${off ? " ⚠" : ""} ▾</span>`; } },
   { key: "wrDelta", label: "WR Δ", num: true, w: 92, src: "wrDelta", get: (c) => c.wrDelta, cell: (c) => (c.wrDelta == null ? '<span class="nd">no data</span>' : wrd(c.wrDelta)) },
   { key: "wrRaw", label: "Raw WR", num: true, w: 92, hide: "s", src: "wrRaw", get: (c) => c.wrRaw, cell: (c) => (c.wrRaw == null ? '<span class="nd">no data</span>' : E.pct(c.wrRaw)) },
+  { key: "ata", label: "ATA", num: true, w: 76, hide: "m", src: "ata", opt: true, get: (c) => c.ata, cell: (c) => (c.ata == null ? '<span class="nd">no data</span>' : `<span title="${esc(`Taken on average at pick ${c.ata.toFixed(2)} (1 = first pick of a pack), over ${(c.ataPicks || 0).toLocaleString("en")} picks in 17Lands ${(c.wrSet || c.set || "").toUpperCase()} drafts`)}">${c.ata.toFixed(2)}</span>`) },
   { key: "wrArch", label: "WR in archetype", num: true, w: 150, hide: "m", src: "wrArch", opt: true, get: (c) => (archWr.byId[c.id] ? archWr.byId[c.id].delta : null), cell: (c) => archWrCell(c) },
   { key: "ccElo", label: "ELO", num: true, w: 76, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccElo, cell: (c) => (c.ccElo == null ? '<span class="nd">no data</span>' : Math.round(c.ccElo).toLocaleString("en")) },
   { key: "ccCubes", label: "Cubes", num: true, w: 80, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccCubes, cell: (c) => (c.ccCubes == null ? '<span class="nd">no data</span>' : Math.round(c.ccCubes).toLocaleString("en")) },
@@ -1877,7 +1879,7 @@ grid.addEventListener("click", (e) => {
   syncGridSelection(); renderSelectionBits(); grid.generateCellPartNames();
 });
 /** Hide columns by priority until the visible ones fit the list's own width (name and the value column always stay). */
-const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "set", "colors", "wrRaw", "wrArch", "type", "mv", "cost", "wrDelta"];
+const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "ata", "set", "colors", "wrRaw", "wrArch", "type", "mv", "cost", "wrDelta"];
 function sizeTable() {
   const w = ($("#tablewrap").clientWidth || innerWidth) - 4;
   U.cols = U.cols || {};
@@ -2169,7 +2171,7 @@ $("#btnCols").addEventListener("click", () => {
   U.cols = U.cols || {};
   const opts = COLS.filter((c) => c.opt);
   openModal([drawerHeadModal("Columns"), h("div", { class: "dr-b" }, h("p", { class: "help muted", style: "margin:0;font-size:12.5px" }, D.sources.cubecobra || ""),
-    ...opts.map((c) => { const cb = h("input", { type: "checkbox" }); cb.checked = !!U.cols[c.key]; cb.addEventListener("change", () => { U.cols[c.key] = cb.checked; save(); renderTable(); }); return h("label", { class: "row", style: "gap:8px" }, cb, ({ ccElo: "CubeCobra ELO", ccCubes: "Cubes on CubeCobra that include the card", ccPicks: "Picks on CubeCobra", ccTags: "Tags on your CubeCobra cube (from the import)", wrArch: "WR in archetype: 17Lands win rate in decks of the archetype's colours, with its rank" })[c.key]); })),
+    ...opts.map((c) => { const cb = h("input", { type: "checkbox" }); cb.checked = !!U.cols[c.key]; cb.addEventListener("change", () => { U.cols[c.key] = cb.checked; save(); renderTable(); }); return h("label", { class: "row", style: "gap:8px" }, cb, ({ ccElo: "CubeCobra ELO", ccCubes: "Cubes on CubeCobra that include the card", ccPicks: "Picks on CubeCobra", ccTags: "Tags on your CubeCobra cube (from the import)", wrArch: "WR in archetype: 17Lands win rate in decks of the archetype's colours, with its rank", ata: "ATA: 17Lands average pick when taken (lower = picked earlier)" })[c.key]); })),
     h("div", { class: "dr-f" }, h("button", { class: "btn primary", type: "button", onclick: closeModal }, "Done"))], "Columns");
 });
 $("#q").addEventListener("input", debounce(() => renderTable(), 80));
@@ -2315,7 +2317,7 @@ const FIELD_GROUPS = [
   ["Numbers", ["mv", "spellMv", "power", "toughness", "colorCount"]],
   ["Colour", ["colors", "hybrid"]],
   ["Printing", ["set", "rarity"]],
-  ["17Lands", ["wrDelta", "wrRaw", "wrArch", "games"]],
+  ["17Lands", ["wrDelta", "wrRaw", "wrArch", "games", "ata"]],
   ["CubeCobra", ["ccElo", "ccCubes", "ccPicks", "ccTag"]],
   ["Advanced", ["member", "scryfall"]],
 ];
@@ -2323,7 +2325,7 @@ const OP_LABEL = { "=": "=", "<": "<", "<=": "≤", ">": ">", ">=": "≥", is: "
 const NEG_LABEL = { is: "is not", contains: "does not contain", includes: "does not include", within: "is not within", in: "is none of", matches: "does not match", "=": "≠" };
 const SETS = (() => { const m = {}; D.cards.forEach((c) => (c.printSets || [c.set]).forEach((s) => (m[s] = (m[s] || 0) + 1))); return Object.keys(m).sort((a, b) => m[b] - m[a]); })();
 const RARITIES = ["common", "uncommon", "rare", "mythic"];
-const SYNTAX = { ccTag: 'tag:', name: 'name:', tag: "otag:", type: "t:", text: "o:", keyword: "kw:", manaCost: "m:", mv: "mv", spellMv: "spellmv", power: "pow", toughness: "tou", colors: "c", colorCount: "ncolors", hybrid: "is:hybrid", set: "s:", rarity: "r:", wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", games: "games", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", member: "member:", scryfall: "raw" };
+const SYNTAX = { ccTag: 'tag:', name: 'name:', tag: "otag:", type: "t:", text: "o:", keyword: "kw:", manaCost: "m:", mv: "mv", spellMv: "spellmv", power: "pow", toughness: "tou", colors: "c", colorCount: "ncolors", hybrid: "is:hybrid", set: "s:", rarity: "r:", wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", games: "games", ata: "ata", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", member: "member:", scryfall: "raw" };
 function fieldOptions() {
   return FIELD_GROUPS.map(([g, ids]) => ({ group: g, items: ids.filter((id) => E.FIELD[id]).map((id) => [id, E.FIELD[id].label]) }));
 }
@@ -2337,7 +2339,7 @@ function opOptions(f) {
 }
 function defaultValue(f, op) {
   switch (f.type) {
-    case "number": return f.id === "mv" ? 3 : f.id === "spellMv" ? 2 : f.id === "wrDelta" || f.id === "wrArch" ? 1 : f.id === "games" ? 500 : f.id === "ccElo" ? 1300 : f.id === "ccCubes" ? 1000 : f.id === "ccPicks" ? 100 : 2;
+    case "number": return f.id === "mv" ? 3 : f.id === "spellMv" ? 2 : f.id === "wrDelta" || f.id === "wrArch" ? 1 : f.id === "games" ? 500 : f.id === "ata" ? 3 : f.id === "ccElo" ? 1300 : f.id === "ccCubes" ? 1000 : f.id === "ccPicks" ? 100 : 2;
     case "percent": return 0.55;
     case "colors": return "W";
     case "bool": return true;
@@ -2913,6 +2915,7 @@ const FIND_COLS = [
   { k: "picks", label: "Picks", long: "CubeCobra picks", w: 54, sort: "picks", cell: (c) => num0(c.ccPicks), title: "How many times the card was picked in CubeCobra drafts" },
   { k: "wr", label: "WR Δ", long: "WR Δ (17Lands, points vs the set's average common/uncommon)", w: 62, sort: "wr", cell: (c) => (c.wrDelta == null ? nd : wrd(c.wrDelta)), title: TIP.wrDelta },
   { k: "wrraw", label: "Raw WR", long: "Raw WR (17Lands GIH)", w: 62, sort: "wrraw", cell: (c) => (c.wrRaw == null ? nd : E.pct(c.wrRaw)), title: TIP.wrRaw },
+  { k: "ata", label: "ATA", long: "ATA (17Lands average pick when taken, lower = earlier)", w: 50, sort: "ata", cell: (c) => (c.ata == null ? nd : c.ata.toFixed(2)), title: TIP.ata },
   { k: "type", label: "Type", w: 110, cell: (c) => `<span class="muted" style="font-size:12px">${esc(c.type.split(" — ")[0])}</span>` },
   { k: "set", label: "Set", w: 42, cell: (c) => `<span style="text-transform:uppercase;font-size:11.5px;color:var(--ink-2)">${esc(c.set)}</span>` },
 ];
@@ -3120,7 +3123,7 @@ function demoState() { return { version: 1, config: clone(D.seed), original: D.c
 function renderData() {
   const cubeCards = S.current.map((id) => byId[id]);
   const noDelta = cubeCards.filter((c) => c.wrDelta == null).length, noRaw = cubeCards.filter((c) => c.wrRaw == null).length;
-  const labels = { cards: "Card data", tags: "Oracle tags", wrRaw: "Raw WR", wrDelta: "WR Δ", wrArch: "WR in archetype", cube: "Cube list", cubecobra: "CubeCobra data" };
+  const labels = { cards: "Card data", tags: "Oracle tags", wrRaw: "Raw WR", wrDelta: "WR Δ", wrArch: "WR in archetype", ata: "ATA", cube: "Cube list", cubecobra: "CubeCobra data" };
   const body = h("div", { class: "dr-b" });
   body.append(h("dl", { class: "src", html: Object.entries(D.sources).map(([k, v]) => `<dt>${esc(labels[k] || k)}</dt><dd>${esc(v)}</dd>`).join("") }));
   body.append(h("div", { class: "live neutral" },

@@ -1,7 +1,7 @@
 /** Filter fields, the operators each one accepts, and the metrics rules can average. */
 import type { FieldId, Metric, Op } from "./model.ts";
 
-export type DataSource = "cards" | "tags" | "wrDelta" | "wrRaw" | "wrArch" | "cubecobra" | "cube" | "config";
+export type DataSource = "cards" | "tags" | "wrDelta" | "wrRaw" | "wrArch" | "ata" | "cubecobra" | "cube" | "config";
 
 export interface FieldInfo {
   id: FieldId;
@@ -34,6 +34,7 @@ export const FIELDS: FieldInfo[] = [
   { id: "wrRaw", label: "Raw WR (GIH)", type: "percent", ops: NUM_OPS, source: "wrRaw" },
   { id: "wrArch", label: "WR in archetype", type: "number", ops: NUM_OPS, source: "wrArch", hint: "points above (+) or below (−) the 17Lands decks of the archetype's colours, e.g. 2 or -1; only inside an archetype" },
   { id: "games", label: "17Lands games", type: "number", ops: NUM_OPS, source: "wrRaw" },
+  { id: "ata", label: "ATA (average pick)", type: "number", ops: NUM_OPS, source: "ata", hint: "17Lands average pick when taken, 1 = first pick of a pack; lower = picked earlier, e.g. ata<=3" },
   { id: "ccElo", label: "CubeCobra ELO", type: "number", ops: NUM_OPS, source: "cubecobra" },
   { id: "ccCubes", label: "CubeCobra cubes", type: "number", ops: NUM_OPS, source: "cubecobra", hint: "number of CubeCobra cubes that include the card" },
   { id: "ccPicks", label: "CubeCobra picks", type: "number", ops: NUM_OPS, source: "cubecobra" },
@@ -62,6 +63,7 @@ export const METRICS: Record<Metric, { label: string; format: (v: number) => str
   wrDelta: { label: "WR Δ", format: points, source: "wrDelta", unit: "points" },
   wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw", unit: "percent" },
   wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points" },
+  ata: { label: "ATA", format: (v) => v.toFixed(2), source: "ata" },
   mv: { label: "Mana value", format: (v) => v.toFixed(2), source: "cards" },
   power: { label: "Power", format: (v) => v.toFixed(1), source: "cards" },
   ccElo: { label: "CubeCobra ELO", format: (v) => v.toFixed(0), source: "cubecobra" },

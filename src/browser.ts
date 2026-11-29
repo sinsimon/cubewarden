@@ -170,7 +170,7 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
 const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same operations as the cubewarden CLI.
   check()                         rules and mechanics not met (primary = failing, secondary = warnings)
   explain(id)                     a rule's value, target and cards
-  search(filter, {scope, sort, limit, source})   cards outside the cube; sort: cubes (default), elo, picks, wr, wrraw, mv, name;
+  search(filter, {scope, sort, limit, source})   cards outside the cube; sort: cubes (default), elo, picks, wr, wrraw, ata, mv, name;
                                   source: "maybeboard" looks only at the cards kept aside (all of them, whatever the
                                   "every card" rules say); member: needs a scope (a colour like "W" or an archetype id);
                                   with reference cubes loaded, each card has refs (how many of them play it, out of refsOf)
@@ -179,6 +179,8 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   wrByDeck on search/explain cards: GIH WR per 17Lands deck main colours ({"WB": {gihWr, games, delta}}, delta = points
        above those decks' own WR), sets with public game data only; wrArchetype: the same in the archetype's colours,
        when searching in an archetype or explaining one of its rules/mechanics (null without data; lowData: true under 200 games)
+  ata = 17Lands average pick when taken (1 = first pick of a pack, lower = earlier; ataPicks = times taken), from the
+       set's public draft data: ata<=3, sort "ata" (earliest first)
   wrarch = that WR in archetype in points, in archetype rules and archetype searches (avg(wrarch, member:any) in 2..3.5,
        wrarch>=2); outside an archetype no card has a value
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
@@ -214,7 +216,7 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
   const tools = [
     { name: "cubewarden_check", description: "Rules and mechanics of the cube that are not met", inputSchema: { type: "object", properties: {} }, run: () => api.check() },
     { name: "cubewarden_explain", description: "A rule's value, target and the cards behind it", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.explain(a.id) },
-    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks; the filter can then use wrarch (that delta, e.g. wrarch>=2)", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
+    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, ata (17Lands average pick when taken, earliest first), mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks; the filter can then use wrarch (that delta, e.g. wrarch>=2)", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
       run: (a: { filter: string; scope?: string; sort?: SortKey; limit?: number; source?: SearchSource }) => api.search(a.filter, a) },
     { name: "cubewarden_try_changes", description: "Effect of adding/removing cards on every rule, without saving", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.tryChanges(a) },
     { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },

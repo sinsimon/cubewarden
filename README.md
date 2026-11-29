@@ -82,6 +82,7 @@ is a ready-made skill for agent harnesses.
 |---|---|
 | Oracle text, types, costs, images, printings | [Scryfall](https://scryfall.com/docs/api) |
 | Oracle tags (functional tags), ELO, cube count, picks | [CubeCobra](https://cubecobra.com) card details (read only) |
+| Pick order | [17Lands](https://www.17lands.com) public draft data: ATA (`ata`, average pick when taken, see below) |
 | Win rates (optional) | [17Lands](https://www.17lands.com): GIH WR (`wrraw`, in percent) and WR Δ (`wr`, in points, see below) |
 
 **WR Δ** (`wr`, shown signed: `+3.0`, `−1.2`) puts cards from different sets on one scale. The adjusted WR is the
@@ -100,6 +101,11 @@ none). The card data keeps every colour combination per card (`wrByDeck`); agent
 results, plus `wrArchetype` in an archetype. Rules use it as `wrarch`, in points, inside an archetype:
 `avg(wrarch, member:any) in 2..3.5` (an archetype or "each archetype" rule). Outside an archetype no card has a value,
 so an average there reads "no data" and `wrarch>=2` matches nothing.
+
+**ATA** (`ata`, a card table column off by default) is 17Lands' average taken at: the mean pick number, 1 to 14 within
+a pack, of the Premier Draft picks that took the card, from the set's public draft data archive (CC BY 4.0). Lower =
+picked earlier; `ataPicks` says how many picks it rests on. It reads what drafters took, not how well the card won.
+Sets without a draft data archive have none. Filter or sort on it: `ata<=3`, `--sort ata` (earliest first).
 
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall
 query>"`). Win rates are optional: `--winrates <file>` reads precomputed win rates, `--winrates 17lands` reads 17Lands'

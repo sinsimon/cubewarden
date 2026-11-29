@@ -153,6 +153,24 @@ describe("WR in archetype", () => {
   });
 });
 
+describe("ATA (17Lands average pick when taken)", () => {
+  const pool = {
+    ...cardsById,
+    W4: { ...cardsById.W4, ata: 4.2, ataPicks: 900 },
+    W5: { ...cardsById.W5, ata: 1.9, ataPicks: 1500 },
+    P1: card("P1", { name: "Picked Late", colors: "W", ata: 9.5, ataPicks: 40 }),
+  };
+  const w = () => createWorkspace(project(), pool);
+  it("search sorts by ATA, earliest pick first, cards without one last, and carries ata and ataPicks", () => {
+    const r = w().search("c=w", { respectCubeRules: false, sort: "ata" });
+    expect(r.cards.map((c) => c.id)).toEqual(["W5", "W4", "P1"]);
+    expect(r.cards[0]).toMatchObject({ ata: 1.9, ataPicks: 1500 });
+  });
+  it("filters on ata", () => {
+    expect(w().search("ata<=5", { respectCubeRules: false, sort: "name" }).cards.map((c) => c.id)).toEqual(["W4", "W5"]);
+  });
+});
+
 describe("search with member:", () => {
   // Outside the cube in WU: U2 (mv 2), WU2 (mv 2, hybrid), C1 (mv 2), W4 (mv 2), W5 (mv 3, flying).
   function memberProject(): Project {

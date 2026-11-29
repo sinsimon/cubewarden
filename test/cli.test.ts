@@ -139,6 +139,14 @@ describe("cubewarden CLI", () => {
     expect((await cli(dir, "search", "member:fly", "--scope", "wu", "--all-cards")).out).toContain("Sky Spy (U, mv 2, WR Δ −1.2, WR in WU +4.5 over 800 games)");
     expect((await cli(dir, "explain", "fly")).out).toContain("  W2 · WR in WU −2.0 over 30 games (low data)");
   });
+  it("search prints each card's ATA when it has one and sorts by it", async () => {
+    const dir = setup();
+    const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));
+    Object.assign(cards.find((c: { id: string }) => c.id === "U3"), { ata: 2.25, ataPicks: 800 });
+    writeFileSync(join(dir, "cards.json"), JSON.stringify(cards));
+    const r = await cli(dir, "search", "t:creature", "--sort", "ata", "--all-cards");
+    expect(r.out.split("\n")[1]).toBe("  Sky Spy (U, mv 2, WR Δ −1.2, ATA 2.25)");
+  });
   it("search reads member: in the colour or archetype given with --scope", async () => {
     const dir = setup();
     expect((await cli(dir, "search", "member:fly", "--scope", "wu", "--all-cards")).out).toContain("Sky Spy");

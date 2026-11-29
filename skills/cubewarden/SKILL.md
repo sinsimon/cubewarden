@@ -14,7 +14,7 @@ changes; otherwise use the CLI in the project folder.
 1. `cubewarden check --json`: what is not met. `failing` = primary rules, `warnings` = secondary.
 2. `cubewarden explain <id> --json`: the value, the target and the cards behind one rule or mechanic.
 3. `cubewarden search "<filter>" --scope <colour or archetype id> --json`: candidates outside the cube. Only cards the
-   cube's "every card" rules allow. Default order: most used on CubeCobra (`--sort cubes`); `--sort wr` for win rate.
+   cube's "every card" rules allow. Default order: most used on CubeCobra (`--sort cubes`); `--sort wr` for win rate, `--sort ata` for 17Lands pick order (average pick when taken, earliest first).
    With `--scope`, `member:<mechanic id>` or `member:any` finds cards that fit that colour's or archetype's mechanics.
    `--maybeboard` looks only at the cards the person kept aside: check there first when they already have candidates.
 4. `cubewarden try --add "<card>" --remove "<card>" --json`: the effect on every rule. Nothing is saved.

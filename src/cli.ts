@@ -26,7 +26,7 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   check                         every rule and mechanic not met; exit 1 if a primary one is not met
   explain <rule id>             a rule's value, target and the cards behind it
   search "<filter>"             cards outside the cube that match (--scope W|wu, --limit 50,
-                                --sort cubes|elo|picks|wr|wrraw|mv|name (default cubes: most used on
+                                --sort cubes|elo|picks|wr|wrraw|ata|mv|name (default cubes: most used on
                                 CubeCobra; wr = WR Δ), --all-cards to ignore the cube's "every card" rules,
                                 --maybeboard to look only at the cards kept aside);
                                 member:<mechanic>|any|primary|secondary needs --scope
@@ -117,7 +117,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (!rest[0]) throw new UsageError('search needs a filter, e.g. cubewarden search "otag:removal c=w"');
         const mb = args.bool.has("maybeboard");
         const r = (await load()).search(rest[0], { scope: flag("scope"), limit: flag("limit") ? Number(flag("limit")) : undefined, respectCubeRules: !args.bool.has("all-cards"), sort: flag("sort") as SortKey | undefined, source: mb ? "maybeboard" : "all" });
-        out(r, [`${r.total} card(s)${mb ? " in the maybeboard" : ""}`, ...r.cards.map((c) => `  ${c.name} (${c.colors || "C"}, mv ${c.mv}${c.wrDelta != null ? `, WR Δ ${points(c.wrDelta)}` : ""}${c.wrArchetype ? ", " + archetypeWrText(c.wrArchetype) : ""})`)].join("\n"));
+        out(r, [`${r.total} card(s)${mb ? " in the maybeboard" : ""}`, ...r.cards.map((c) => `  ${c.name} (${c.colors || "C"}, mv ${c.mv}${c.wrDelta != null ? `, WR Δ ${points(c.wrDelta)}` : ""}${c.wrArchetype ? ", " + archetypeWrText(c.wrArchetype) : ""}${c.ata != null ? `, ATA ${c.ata.toFixed(2)}` : ""})`)].join("\n"));
         return 0;
       }
       case "try": case "apply": {

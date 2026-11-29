@@ -16,7 +16,7 @@ export type ScopeCode = Color | "C" | "L";
 
 export type FieldId =
   | "name" | "tag" | "type" | "text" | "keyword" | "manaCost" | "mv" | "spellMv" | "power" | "toughness"
-  | "colors" | "colorCount" | "hybrid" | "set" | "rarity" | "wrDelta" | "wrRaw" | "wrArch" | "games"
+  | "colors" | "colorCount" | "hybrid" | "set" | "rarity" | "wrDelta" | "wrRaw" | "wrArch" | "games" | "ata"
   | "ccElo" | "ccCubes" | "ccPicks" | "ccTag" | "member" | "scryfall";
 
 export type Op = "is" | "contains" | "in" | "includes" | "within" | "matches" | "=" | "<" | "<=" | ">" | ">=";
@@ -42,7 +42,7 @@ export type Constraint = (
 ) & { unit?: "percent" };
 
 /** wrArch: the WR in archetype (see archetype-wr.ts), a value only inside an archetype. */
-export type Metric = "wrDelta" | "wrRaw" | "wrArch" | "mv" | "power" | "ccElo" | "ccCubes" | "ccPicks" | "colorCount";
+export type Metric = "wrDelta" | "wrRaw" | "wrArch" | "ata" | "mv" | "power" | "ccElo" | "ccCubes" | "ccPicks" | "colorCount";
 
 /**
  * One bucket of a curve: cards whose mana value (rounded down) is `mv`, from `mv` to `mvMax` when set, or `mv` and
@@ -159,6 +159,10 @@ export interface Card {
    * has no per-game data.
    */
   wrByDeck?: Record<string, DeckWr>;
+  /** 17Lands average taken at: the mean pick number (1 = first pick of a pack) when the card was taken, from the
+   *  public draft data of one set; lower = picked earlier. ataPicks = how many times it was taken there. */
+  ata?: number | null;
+  ataPicks?: number | null;
   ccElo?: number | null;
   ccCubes?: number | null;
   ccPicks?: number | null;

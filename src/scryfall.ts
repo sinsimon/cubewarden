@@ -4,7 +4,7 @@ import { WUBRG } from "./colors.ts";
 import { describeFilter } from "./describe.ts";
 import { conditionToText } from "./syntax.ts";
 
-const SKIP: FieldId[] = ["spellMv", "wrDelta", "wrRaw", "wrArch", "games", "member", "ccElo", "ccCubes", "ccPicks", "ccTag", "colorCount"];
+const SKIP: FieldId[] = ["spellMv", "wrDelta", "wrRaw", "wrArch", "ata", "games", "member", "ccElo", "ccCubes", "ccPicks", "ccTag", "colorCount"];
 
 export type ScryfallScope = { kind: "cube" } | { kind: "color"; color: string } | { kind: "archetype"; colors: string };
 
