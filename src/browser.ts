@@ -27,7 +27,7 @@ import { filterToText, parseFilter, parseRule, ruleToText } from "./syntax.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, enemyLabel } from "./star.ts";
 import { cardTableView } from "./card-table.ts";
-import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_MIN_GAMES } from "./archetype-wr.ts";
+import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES } from "./archetype-wr.ts";
 import { createWorkspace, cubeAllows, sortCards, type Project, type SearchSource, type SortKey } from "./workspace.ts";
 import { loadHosted, resolveNames } from "./hosted.ts";
 
@@ -94,7 +94,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_MIN_GAMES,
+  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -178,7 +178,7 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
        (wr>=1.5, avg(wr, member:any) in 1..3.5); wrraw = raw GIH WR in percent (wrraw>=55%)
   wrByDeck on search/explain cards: GIH WR per 17Lands deck main colours ({"WB": {gihWr, games, delta}}, delta = points
        above those decks' own WR), sets with public game data only; wrArchetype: the same in the archetype's colours,
-       when searching in an archetype or explaining one of its rules/mechanics (null under 200 games or no data)
+       when searching in an archetype or explaining one of its rules/mechanics (null without data; lowData: true under 200 games)
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
   applyChanges({add, remove, toMaybeboard})   make the swap (the page saves and redraws); toMaybeboard keeps the removed cards aside;
                                   add "Name (SET)" or "Name (SET) 143" to add a card in that printing

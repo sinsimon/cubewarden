@@ -61,7 +61,7 @@ export interface CheckResult {
 /**
  * wrDelta = WR Δ in points (see Card.wrDelta); wrByDeck = the card's GIH WR per deck main colours, when its set has
  * public game data (see Card.wrByDeck); wrArchetype = its WR in the decks of the archetype's colours, only in an
- * archetype (null without data or under WR_ARCHETYPE_MIN_GAMES games).
+ * archetype (null without data; lowData under WR_ARCHETYPE_LOW_GAMES games in hand).
  */
 export interface CardSummary {
   id: string; name: string; colors: string; type: string; mv: number; wrDelta: number | null; set: string | null;

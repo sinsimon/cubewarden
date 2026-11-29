@@ -94,8 +94,9 @@ in the number. The hosted data keeps each set's mean in `index.json` (`wr.centre
 in the 17Lands decks whose main colours are the archetype's colours, minus those decks' own win rate, in points, and
 its rank among the archetype's cards that have one (`+4.1 · 3/41`). It is not WR Δ: the baseline is the archetype's
 decks, not the set's average common. Limits: decks are grouped by main colours, so WB counts WB decks with a splash
-too; under 200 games in hand within those decks the value shows as no data; and only sets with a public 17Lands game
-data archive have it (a set still being drafted, read from Card Ratings, has none). The card data keeps every colour
+too; under 200 games in hand within those decks the value is still shown but marked low data (and ranked too); and
+only sets with a public 17Lands game data archive have it (a set still being drafted, read from Card Ratings, has
+none). The card data keeps every colour
 combination per card (`wrByDeck`); agents get it on search and explain results, plus `wrArchetype` in an archetype.
 
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall

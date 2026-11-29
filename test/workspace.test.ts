@@ -127,12 +127,15 @@ describe("WR in archetype", () => {
     ...cardsById,
     W2: { ...cardsById.W2, wrByDeck: { WU: { gihWr: 0.6, games: 800, delta: 4.5 }, WB: { gihWr: 0.5, games: 900, delta: -1 } } },
     W4: { ...cardsById.W4, wrByDeck: { WU: { gihWr: 0.5, games: 300, delta: -2 } } },
+    W5: { ...cardsById.W5, wrByDeck: { WU: { gihWr: 0.7, games: 12, delta: 15 } } },
   };
   const w = () => createWorkspace(project(), pool);
 
   it("search in an archetype gives each card its WR in the archetype's colours, null without one; every card keeps its raw wrByDeck", () => {
     const r = w().search("t:creature", { scope: "wu", respectCubeRules: false, sort: "name" });
-    expect(r.cards.find((c) => c.id === "W4")).toMatchObject({ wrArchetype: { colors: "WU", gihWr: 0.5, games: 300, delta: -2 }, wrByDeck: pool.W4.wrByDeck });
+    expect(r.cards.find((c) => c.id === "W4")).toMatchObject({ wrArchetype: { colors: "WU", gihWr: 0.5, games: 300, delta: -2, lowData: false }, wrByDeck: pool.W4.wrByDeck });
+    // A small sample is still given, marked low data.
+    expect(r.cards.find((c) => c.id === "W5")).toMatchObject({ wrArchetype: { delta: 15, games: 12, lowData: true } });
     expect(r.cards.find((c) => c.id === "WU2")).toMatchObject({ wrArchetype: null });
     expect(r.cards.find((c) => c.id === "WU2")).not.toHaveProperty("wrByDeck");
   });

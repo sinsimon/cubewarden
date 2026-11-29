@@ -322,6 +322,7 @@ vaadin-button.filtered{--vaadin-button-background:var(--hit-bg);--vaadin-button-
 #grid .tags{font-size:12px;color:var(--ink-2)}
 .hinfo{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid var(--line-2);font:600 9px/1 var(--sans);color:var(--ink-3);margin-left:4px;vertical-align:1px}
 .nd{color:var(--ink-3);font-size:11.5px;font-style:italic}
+.lowd{color:var(--ink-3)}.lowd-l{font-size:11px;font-style:italic}
 .v-yes{color:var(--ok);font-weight:600}.v-no{color:var(--ink-3)}.v-bad{color:var(--fail);font-weight:600}.v-err{color:var(--error)}
 .empty{padding:40px 16px;text-align:center;color:var(--ink-2)}
 .empty b{display:block;color:var(--ink);font-size:14px;margin-bottom:4px}
@@ -1771,9 +1772,10 @@ let archWr = { colors: "", byId: {} };
 function archWrCell(c) {
   if (!archWr.colors) return "";
   const w = archWr.byId[c.id];
-  if (!w) return `<span class="nd" title="${esc(`No WR in ${archWr.colors} decks: under ${E.WR_ARCHETYPE_MIN_GAMES} games in hand in them, or no public 17Lands game data for the card's set`)}">no data</span>`;
-  const title = `${w.colors} decks: GIH WR ${E.pct(w.gihWr)} over ${w.games.toLocaleString("en")} games in hand, ${wrd(w.delta)} points against those decks overall. ${w.rank} of ${w.of} cards of this archetype with a value`;
-  return `<span title="${esc(title)}">${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
+  if (!w) return `<span class="nd" title="${esc(`No WR in ${archWr.colors} decks: no 17Lands game in them with the card in hand, or no public 17Lands game data for the card's set`)}">no data</span>`;
+  const low = w.lowData ? ` Low data: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand, a small sample.` : "";
+  const title = `${w.colors} decks: GIH WR ${E.pct(w.gihWr)} over ${w.games.toLocaleString("en")} games in hand, ${wrd(w.delta)} points against those decks overall. ${w.rank} of ${w.of} cards of this archetype with a value.${low}`;
+  return `<span class="${w.lowData ? "lowd" : ""}" title="${esc(title)}">${w.lowData ? '<span class="lowd-l">low data</span> ' : ""}${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
 }
 function valueKey(res, id) {
   if (!res || !res.perCard || !(id in res.perCard)) return null;
