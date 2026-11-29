@@ -10,12 +10,18 @@ per card, how many copies were in the opening hand and drawn) and writes, per 17
   residual is its wins minus the sum of its games' baselines, per game, and adjWr = the event's
   overall win rate + residual. Only games whose deck colours are known count for adjWr.
 
+Also, per card, byDeck: (games in hand, wins) per deck main colours ("WB" = WB decks, splash or not, in WUBRG order),
+every combination seen, however few games (readers apply their own floor); and decks: (games, wins) of every deck main
+colours, the baselines a card's win rate in those decks compares with. Games whose deck colours are unknown are in
+neither.
+
 Cards under MIN_GAMES games in hand get no entry; adjWr is left out under MIN_GAMES known-deck games.
 Basic lands are left out.
 
 Usage: uv run --with duckdb python scripts/winrates.py --event FDN --format PremierDraft --out fdn.json
        [--archive <local .csv.gz>]   (otherwise downloaded to a temporary file and deleted)
-Output: {event, format, asOf, overall, games, cards: {<name>: {games, wins, gihWr, adjWr, adjGames, deck}}}
+Output: {event, format, asOf, overall, games, deckColors, decks: {<colours>: {games, wins}},
+         cards: {<name>: {games, wins, gihWr, adjWr, adjGames, deck, byDeck: {<colours>: {games, wins}}}}}
 asOf is the archive's Last-Modified date in UTC.
 """
 from __future__ import annotations
@@ -37,6 +43,7 @@ GAME_URL = "https://data.17landscapes.com/analysis_data/game_data/game_data_publ
 USER_AGENT = "cubewarden/0.1"
 MIN_GAMES = 500
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}
+WUBRG = "WUBRG"
 
 # Games and wins of one group of games: a deck colour, or the games a card was in hand.
 Tally = tuple[int, int]
@@ -65,6 +72,12 @@ def plain_csv(archive: Path, tmp: Path) -> Path:
         with tar.extractfile(member) as source, target.open("wb") as out:
             shutil.copyfileobj(source, out, length=1 << 20)
     return target
+
+
+def deck_key(colors: str | None) -> str | None:
+    """A deck's main colours in WUBRG order ("BW" -> "WB"); None when unknown."""
+    key = "".join(c for c in WUBRG if c in (colors or "").upper())
+    return key or None
 
 
 def quote(value: str) -> str:
@@ -98,7 +111,7 @@ def gih_from_game_data(path: Path) -> tuple[dict[str | None, Tally], dict[str, d
     decks: dict[str | None, Tally] = {}
     cards: dict[str, dict[str | None, Tally]] = {name: {} for name in names}
     for row in rows:
-        deck = row[0] or None
+        deck = deck_key(row[0])
         games, wins = decks.get(deck, (0, 0))
         decks[deck] = (games + int(row[1]), wins + int(row[2]))
         for i, name in enumerate(names):
@@ -132,20 +145,28 @@ def adjusted_from_decks(by_deck: dict[str | None, Tally], baselines: dict[str, f
     return {"adjWr": overall + (wins - expected) / games, "adjGames": games, "deck": deck}
 
 
-def summarize(decks: dict[str | None, Tally], by_card: dict[str, dict[str | None, Tally]]) -> tuple[float, int, dict[str, dict]]:
+def tallies(by_deck: dict[str | None, Tally]) -> dict[str, dict[str, int]]:
+    """(games, wins) per known deck colours, as written to the output."""
+    return {deck: {"games": games, "wins": wins} for deck, (games, wins) in sorted(by_deck.items(), key=lambda x: x[0] or "") if deck and games}
+
+
+def summarize(decks: dict[str | None, Tally], by_card: dict[str, dict[str | None, Tally]]) -> dict:
+    """The output without its event, format and date: overall, games, deckColors, decks and cards."""
     overall, _, baselines = deck_baselines(decks)  # no known deck colours: baselines is empty, adjWr stays None
     out: dict[str, dict] = {}
-    for name, tallies in by_card.items():
-        games = sum(n for n, _ in tallies.values())
-        wins = sum(w for _, w in tallies.values())
+    for name, per_deck in by_card.items():
+        games = sum(n for n, _ in per_deck.values())
+        wins = sum(w for _, w in per_deck.values())
         if games < MIN_GAMES:
             continue
         entry = {"games": games, "wins": wins, "gihWr": wins / games, "adjWr": None, "adjGames": None, "deck": None}
-        adjusted = adjusted_from_decks(tallies, baselines, overall)
+        adjusted = adjusted_from_decks(per_deck, baselines, overall)
         if adjusted and adjusted["adjGames"] >= MIN_GAMES:
             entry.update(adjusted)
+        entry["byDeck"] = tallies(per_deck)
         out[name] = entry
-    return overall, sum(games for games, _ in decks.values()), out
+    return {"overall": overall, "games": sum(games for games, _ in decks.values()), "deckColors": any(deck for deck in decks),
+            "decks": tallies(decks), "cards": out}
 
 
 def main() -> None:
@@ -165,13 +186,11 @@ def main() -> None:
             archive = Path(tmp) / f"{args.event}.{args.format}.csv.gz"
             as_of = download(GAME_URL.format(event=args.event, format=args.format), archive)
         decks, by_card = gih_from_game_data(plain_csv(archive, Path(tmp)))
-    overall, games, cards = summarize(decks, by_card)
-    payload = {"event": args.event, "format": args.format, "asOf": as_of, "overall": overall, "games": games,
-               "deckColors": any(deck for deck in decks), "cards": cards}
+    payload = {"event": args.event, "format": args.format, "asOf": as_of, **summarize(decks, by_card)}
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
-    print(f"{args.event} {args.format}: {games} games, {len(cards)} cards with >= {MIN_GAMES} games, as of {as_of}", file=sys.stderr)
+    print(f"{args.event} {args.format}: {payload['games']} games, {len(payload['cards'])} cards with >= {MIN_GAMES} games, as of {as_of}", file=sys.stderr)
 
 
 if __name__ == "__main__":

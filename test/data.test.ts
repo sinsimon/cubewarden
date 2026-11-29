@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli.ts";
-import { recentre, setCentres, withWinRate, type WinRateTable } from "../src/data/index.ts";
+import { publish, readWinRateFile, recentre, setCentres, withWinRate, type WinRateTable } from "../src/data/index.ts";
 import { mergeCards } from "../src/hosted.ts";
 import { readCubeCobra } from "../src/index.ts";
 import { card } from "./fixtures/cards.ts";
@@ -102,5 +102,115 @@ describe("WR Δ of a card whose win rate comes from another set", () => {
     expect(built.A3).toMatchObject({ wrSet: "aaa", wrRaw: 0.62, wrDelta: 6 });
     expect(built.B1).toMatchObject({ wrSet: "bbb", wrDelta: -1 });
     expect(built.B2).toMatchObject({ wrSet: "bbb", wrDelta: 1 });
+  });
+});
+
+// ---- win rate per deck colours (wrByDeck) -------------------------------------------------------------------------
+
+/** Scryfall, CubeCobra and the 17Lands archive host for one set "tst" with one card; any other host is refused. */
+function fakeWeb(): typeof fetch {
+  const print = { object: "card", id: "p1", oracle_id: "A", name: "Card A", layout: "normal", set: "tst", set_type: "expansion", collector_number: "1",
+    rarity: "common", released_at: "2025-01-10", type_line: "Creature — Bear", mana_cost: "{1}{W}", colors: ["W"], color_identity: ["W"], cmc: 2 };
+  const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 });
+  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    if (url.host === "api.scryfall.com" && url.pathname === "/sets") {
+      return json({ data: [{ code: "tst", name: "Test Set", set_type: "expansion", released_at: "2025-01-10", digital: false, card_count: 1 }] });
+    }
+    if (url.host === "api.scryfall.com" && url.pathname === "/cards/search") return json({ object: "list", data: [print], has_more: false });
+    if (url.host === "cubecobra.com") return json({ details: [] });
+    if (url.host === "data.17landscapes.com" && init?.method === "HEAD") {
+      return url.pathname.endsWith("game_data_public.TST.PremierDraft.csv.gz")
+        ? new Response(null, { status: 200, headers: { "last-modified": "Wed, 01 Oct 2025 00:00:00 GMT", "content-length": "1000" } })
+        : new Response(null, { status: 404 });
+    }
+    throw new Error(`unexpected request ${init?.method || "GET"} ${url.href}`);
+  }) as typeof fetch;
+}
+
+/** scripts/winrates.py's output for TST as cached by a publish run; `old` = written before byDeck and decks existed. */
+function cacheScriptOutput(cacheDir: string, old = false) {
+  mkdirSync(join(cacheDir, "winrates"), { recursive: true });
+  const card = { games: 600, wins: 360, gihWr: 0.6, adjWr: 0.58, adjGames: 600, deck: "WB",
+    ...(old ? {} : { byDeck: { WB: { games: 400, wins: 260 }, UR: { games: 200, wins: 100 } } }) };
+  writeFileSync(join(cacheDir, "winrates", "TST.PremierDraft.2025-10-01.json"), JSON.stringify({
+    event: "TST", format: "PremierDraft", asOf: "2025-10-01", overall: 0.5, games: 2000, deckColors: true,
+    ...(old ? {} : { decks: { WB: { games: 1000, wins: 550 }, UR: { games: 1000, wins: 450 } } }), cards: { "Card A": card },
+  }));
+}
+
+/** Runs publish with uv out of reach: a test fails rather than download a real archive. */
+async function publishOffline(o: { outDir: string; cacheDir: string }) {
+  const path = process.env.PATH;
+  process.env.PATH = "";
+  try {
+    return await publish({ ...o, today: "2026-01-01", fetchImpl: fakeWeb() });
+  } finally {
+    process.env.PATH = path;
+  }
+}
+
+describe("win rate in each deck colour combination (wrByDeck)", () => {
+  const dirs = () => { const root = mkdtempSync(join(tmpdir(), "cubewarden-pub-")); return { outDir: join(root, "out"), cacheDir: join(root, "cache") }; };
+
+  it("publish gives each card its GIH WR in decks of each main colours and the points above those decks' own WR", async () => {
+    const d = dirs();
+    cacheScriptOutput(d.cacheDir);
+    const r = await publishOffline(d);
+    expect(r.failed).toEqual([]);
+    const [a] = read(d.outDir, "sets/tst.json").cards;
+    expect(a.wrByDeck).toEqual({ WB: { gihWr: 0.65, games: 400, delta: 10 }, UR: { gihWr: 0.5, games: 200, delta: 5 } });
+  });
+
+  it("does not reuse a cached script result written before byDeck: the archive is read again", async () => {
+    const d = dirs();
+    cacheScriptOutput(d.cacheDir, true);
+    const r = await publishOffline(d);
+    expect(r.failed.map((f) => [f.code, f.error.includes("scripts/winrates.py failed for TST.PremierDraft")])).toEqual([["tst", true]]);
+  });
+
+  it("keeps wrByDeck when a shard is rebuilt with its win rates carried over", async () => {
+    const d = dirs();
+    mkdirSync(join(d.outDir, "sets"), { recursive: true });
+    const wrByDeck = { WB: { gihWr: 0.65, games: 400, delta: 10 } };
+    writeFileSync(join(d.outDir, "index.json"), JSON.stringify({ version: 1, builtAt: "2025-11-01", sets: [
+      { code: "tst", name: "Test Set", released: "2025-01-10", cards: 1, builtAt: "2025-11-01", wr: { source: "game-data", asOf: "2025-10-01", games: 2000, centre: 0.58 } },
+    ] }));
+    writeFileSync(join(d.outDir, "sets", "tst.json"), JSON.stringify({ set: "tst", builtAt: "2025-11-01", cards: [
+      card("A", { name: "Card A", set: "tst", printSets: ["tst"], wrSet: "tst", wrRaw: 0.6, wrDelta: 0, games: 600, wrByDeck }),
+    ] }));
+    const r = await publishOffline(d);
+    expect(r.built.map((b) => b.reason)).toEqual(["shard from 2025-11-01"]);
+    expect(read(d.outDir, "sets/tst.json").cards[0].wrByDeck).toEqual(wrByDeck);
+  });
+
+  it("travels with the set the win rate comes from when the hosted page merges set files", () => {
+    const index = { version: 1 as const, builtAt: "2026-02-01", sets: [
+      { code: "new", name: "New", released: "2026-01-01", cards: 1 }, { code: "old", name: "Old", released: "2025-01-01", cards: 1 },
+    ] };
+    const oldDecks = { WB: { gihWr: 0.6, games: 300, delta: 4 } }, newDecks = { WB: { gihWr: 0.5, games: 300, delta: -2 } };
+    const shards = [
+      { set: "new", cards: [card("X", { set: "new", printSets: ["new"] }), card("Y", { set: "new", printSets: ["new"], wrDelta: 1, wrRaw: 0.55, wrSet: "new", wrByDeck: newDecks })] },
+      { set: "old", cards: [card("X", { set: "old", printSets: ["old"], wrDelta: 2.5, wrRaw: 0.58, wrSet: "old", wrByDeck: oldDecks }),
+        card("Y", { set: "old", printSets: ["old"], wrDelta: 3, wrRaw: 0.6, wrSet: "old", wrByDeck: oldDecks })] },
+    ];
+    const byId = (cards: { id: string }[]) => Object.fromEntries(cards.map((c) => [c.id, c]));
+    expect(byId(mergeCards(shards, index))).toMatchObject({ X: { wrSet: "old", wrByDeck: oldDecks }, Y: { wrSet: "new", wrByDeck: newDecks } });
+    // The cube shows Y in the old set: its win rates, wrByDeck included, come from there.
+    const cube = { Y: card("Y", { set: "old", printSets: ["old"] }) };
+    expect(byId(mergeCards(shards, index, cube)).Y).toMatchObject({ wrSet: "old", wrDelta: 3, wrByDeck: oldDecks });
+  });
+
+  it("a local build reads byDeck tallies and deck baselines from a win rate file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cubewarden-wrfile-"));
+    const path = join(dir, "winrates.json");
+    writeFileSync(path, JSON.stringify({
+      sets: { aaa: { released: "2025-01-01", decks: { WB: { games: 1000, wins: 550 } } } },
+      cards: { A1: { aaa: { gihWr: 0.6, adjWr: 0.58, games: 600, rarity: "common", byDeck: { WB: { games: 400, wins: 260 }, BR: { games: 50, wins: 30 } } } } },
+    }));
+    const table = await readWinRateFile(path);
+    const built = withWinRate(card("A1", { set: "aaa" }), table, ["aaa"], setCentres(table, [card("A1", { set: "aaa" })]));
+    // BR has no deck baseline in the file: left out.
+    expect(built.wrByDeck).toEqual({ WB: { gihWr: 0.65, games: 400, delta: 10 } });
   });
 });

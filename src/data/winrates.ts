@@ -8,13 +8,13 @@
  * different sets compare (the adjusted WR alone still carries each event's overall win rate).
  */
 import { readFile } from "node:fs/promises";
-import type { Card } from "../model.ts";
+import type { Card, DeckWr } from "../model.ts";
 import { colorSet } from "../colors.ts";
 import type { Http } from "./http.ts";
 import { searchAll } from "./scryfall-cards.ts";
 
-/** rarity = the card's rarity in that set, when the source gives it (17Lands Card Ratings do). */
-export interface WinRate { gihWr: number; adjWr: number | null; games: number; rarity?: string | null }
+/** rarity = the card's rarity in that set, when the source gives it (17Lands Card Ratings do). byDeck: see Card.wrByDeck. */
+export interface WinRate { gihWr: number; adjWr: number | null; games: number; rarity?: string | null; byDeck?: Record<string, DeckWr> }
 
 /** Win rates by oracle id and set, with each set's release date and data date. */
 export interface WinRateTable {
@@ -51,18 +51,22 @@ export async function hasLiveRatings(http: Http, set: string): Promise<boolean> 
 
 interface WinRateFile {
   source?: string;
-  sets?: Record<string, { released?: string; asOf?: string }>;
-  cards?: Record<string, Record<string, { gihWr?: number; adjWr?: number; games?: number; rarity?: string }>>;
+  sets?: Record<string, { released?: string; asOf?: string; decks?: Record<string, Tally> }>;
+  cards?: Record<string, Record<string, { gihWr?: number; adjWr?: number; games?: number; rarity?: string; byDeck?: Record<string, Tally> }>>;
 }
 
-/** Reads { sets: { <set>: { released } }, cards: { <oracle id>: { <set>: { gihWr, adjWr, games, rarity? } } } }. */
+/**
+ * Reads { sets: { <set>: { released, decks? } }, cards: { <oracle id>: { <set>: { gihWr, adjWr, games, rarity?, byDeck? } } } }.
+ * decks and byDeck are (games, wins) per deck main colours, as scripts/winrates.py writes them.
+ */
 export async function readWinRateFile(path: string): Promise<WinRateTable> {
   const f: WinRateFile = JSON.parse(await readFile(path, "utf8"));
   const cards: WinRateTable["cards"] = {};
   for (const [id, bySet] of Object.entries(f.cards || {})) {
     for (const [set, w] of Object.entries(bySet)) {
       if (typeof w.gihWr !== "number") continue;
-      (cards[id] ||= {})[set] = { gihWr: w.gihWr, adjWr: w.adjWr ?? null, games: w.games ?? 0, ...(w.rarity ? { rarity: w.rarity } : {}) };
+      const byDeck = w.byDeck ? deckWinRates(w.byDeck, f.sets?.[set]?.decks ?? {}) : undefined;
+      (cards[id] ||= {})[set] = { gihWr: w.gihWr, adjWr: w.adjWr ?? null, games: w.games ?? 0, ...(w.rarity ? { rarity: w.rarity } : {}), ...(byDeck ? { byDeck } : {}) };
     }
   }
   const sets = Object.fromEntries(Object.entries(f.sets || {}).map(([k, s]) => [k, { released: s.released ?? null, asOf: s.asOf ?? null }]));
@@ -73,7 +77,7 @@ export async function readWinRateFile(path: string): Promise<WinRateTable> {
 
 interface RatingRow { name: string; color?: string; rarity?: string; ever_drawn_win_rate?: number | null; ever_drawn_game_count?: number | null }
 interface ColorRow { is_summary: boolean; short_name: string | number; wins: number; games: number }
-type Tally = { games: number; wins: number };
+export type Tally = { games: number; wins: number };
 
 /** The set's overall win rate (the "All" summary row) and (games, wins) per deck colours. */
 export function deckBaselines(rows: ColorRow[]): { overall: number | null; decks: Record<string, Tally> } {
@@ -184,11 +188,31 @@ export async function fetch17Lands(http: Http, sets: string[], cards: Card[], re
   return table;
 }
 
+// ---- win rate per deck colours ------------------------------------------------------------------
+
+const round = (x: number, digits: number) => Math.round(x * 10 ** digits) / 10 ** digits;
+
+/**
+ * A card's win rate in the decks of each main colours (Card.wrByDeck), from its (games, wins) there and those decks'
+ * own (games, wins): gihWr (4 decimals) and delta = (gihWr - the decks' WR) in points (2 decimals). Keys in WUBRG
+ * order; colours with no games, or no baseline, are left out. Undefined when nothing is left.
+ */
+export function deckWinRates(byDeck: Record<string, Tally>, decks: Record<string, Tally>): Record<string, DeckWr> | undefined {
+  const base = new Map(Object.entries(decks).map(([k, t]) => [colorSet(k), t]));
+  const out: Record<string, DeckWr> = {};
+  for (const [k, t] of Object.entries(byDeck)) {
+    const key = colorSet(k), d = base.get(key);
+    if (!t.games || !d?.games) continue;
+    const wr = t.wins / t.games;
+    out[key] = { gihWr: round(wr, 4), games: t.games, delta: round((wr - d.wins / d.games) * 100, 2) };
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 // ---- WR Δ ---------------------------------------------------------------------------------------
 
 /** The rarities a set's centre is the mean of. */
 export const CENTRE_RARITIES = ["common", "uncommon"];
-const round = (x: number, digits: number) => Math.round(x * 10 ** digits) / 10 ** digits;
 
 /** A set's centre: the mean adjusted WR of its commons and uncommons (a fraction, 4 decimals), or null with none. */
 export function centreOf(cards: { rarity?: string | null; adjWr: number | null }[]): number | null {
@@ -236,5 +260,6 @@ export function pickWinRateSet(card: Card, table: WinRateTable, allowed: string[
 export function withWinRate(card: Card, table: WinRateTable, allowed: string[], centres: Record<string, number | null>): Card {
   const set = pickWinRateSet(card, table, allowed);
   const w = set ? table.cards[card.id][set] : null;
-  return { ...card, wrSet: set, wrRaw: w?.gihWr ?? null, wrDelta: set ? deltaOf(w?.adjWr, centres[set]) : null, games: w?.games ?? null };
+  return { ...card, wrSet: set, wrRaw: w?.gihWr ?? null, wrDelta: set ? deltaOf(w?.adjWr, centres[set]) : null, games: w?.games ?? null,
+    ...(w?.byDeck ? { wrByDeck: w.byDeck } : {}) };
 }

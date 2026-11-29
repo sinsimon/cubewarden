@@ -152,11 +152,20 @@ export interface Card {
   wrRaw?: number | null;
   games?: number | null;
   wrSet?: string | null;
+  /**
+   * The card's GIH WR in the 17Lands decks of each main colours ("WB" = WB decks, splash or not), from the same set as
+   * wrRaw: every combination seen, however few games (readers apply their own floor). Absent when the set's source
+   * has no per-game data.
+   */
+  wrByDeck?: Record<string, DeckWr>;
   ccElo?: number | null;
   ccCubes?: number | null;
   ccPicks?: number | null;
   ccTags?: string[];
 }
+
+/** A card's GIH WR in decks of one main-colour combination, and delta = that WR minus those decks' own WR, in points. */
+export interface DeckWr { gihWr: number; games: number; delta: number }
 
 /**
  * One printing of a card: what a cube entry is shown and exported in. The card (oracle id) drives rules, filters

@@ -14,6 +14,8 @@
  * Win rates of a set, in order: the Public Dataset archive (scripts/winrates.py, exact adjusted WR);
  * 17Lands Card Ratings while the set is recent (approximate adjusted WR, see adjustedFromPairs); else none.
  * Existing win rates are never replaced by nothing: when a refresh finds no data, the old values stay.
+ * Cards from an archive with deck colours also carry wrByDeck: their GIH WR in the decks of each main colours and
+ * its points above those decks' own WR (see deckWinRates); it is kept as is when the win rates are carried over.
  * Cards carry the WR Δ (wrDelta, points), centred on the set's commons and uncommons; index.json keeps each set's
  * centre (wr.centre), from which the adjusted WR comes back as centre + wrDelta / 100. The run ends by centring every
  * shard again (see finishShards), so shards in an older format are brought up to date even when not rebuilt.
@@ -29,7 +31,8 @@ import { addDetails } from "./cubecobra-details.ts";
 import { createHttp, type Http } from "./http.ts";
 import { cardFromPrintings, fetchSets, groupByOracle, isPoolPrinting, pickPrinting, searchAll, type ScryfallSet } from "./scryfall-cards.ts";
 import {
-  adjustedFromPairs, adjustedOf, cardRatingsForSet, centreOf, deckBaselines, deltaOf, eventOf, hasLiveRatings, MIN_GAMES, nameMatcher, printedNames, type WinRate,
+  adjustedFromPairs, adjustedOf, cardRatingsForSet, centreOf, deckBaselines, deckWinRates, deltaOf, eventOf, hasLiveRatings, MIN_GAMES, nameMatcher, printedNames,
+  type Tally, type WinRate,
 } from "./winrates.ts";
 
 /**
@@ -142,14 +145,22 @@ export function rebuildReason(set: UniverseSet, entry: SetEntry | undefined, has
 // ---- win rates of one set ---------------------------------------------------------------------
 
 interface SetWinRates { byId: Record<string, WinRate>; wr: SetEntry["wr"]; unmatched: string[] }
-interface ScriptOutput { asOf: string; games: number; deckColors?: boolean; cards: Record<string, { games: number; gihWr: number; adjWr: number | null }> }
+interface ScriptOutput {
+  asOf: string; games: number; deckColors?: boolean;
+  /** (games, wins) per deck main colours; absent in results written before it existed. */
+  decks?: Record<string, Tally>;
+  cards: Record<string, { games: number; gihWr: number; adjWr: number | null; byDeck?: Record<string, Tally> }>;
+}
 
-/** Runs scripts/winrates.py on the set's archive; the result is cached by event, format and archive date. */
+/**
+ * Runs scripts/winrates.py on the set's archive; the result is cached by event, format and archive date. A cached
+ * result from before the per-deck tallies (no decks) is read again from the archive.
+ */
 async function runWinratesScript(code: string, archive: Archive, o: PublishOptions): Promise<ScriptOutput> {
   const { event, format } = eventOf(code);
   const cached = join(o.cacheDir, "winrates", `${event}.${format}.${archive.lastModified}.json`);
   const hit = o.refresh ? null : await readJson<ScriptOutput>(cached);
-  if (hit) return hit;
+  if (hit?.decks) return hit;
   if (!existsSync(WINRATES_SCRIPT)) throw new Error(`${WINRATES_SCRIPT} not found: game-data win rates need a clone of the repository`);
   o.log?.(`    17Lands archive ${event}.${format} (${archive.size ? Math.round(archive.size / 1e6) + " MB" : "size unknown"})`);
   try {
@@ -177,7 +188,8 @@ async function gameDataWinRates(http: Http, code: string, cards: Card[], archive
     const id = match(name);
     if (!id) { unmatched.push(name); continue; }
     const adjWr = w.adjWr ?? approx?.(w.gihWr, colors.get(id) ?? "") ?? null;
-    if (!byId[id] || byId[id].games < w.games) byId[id] = { gihWr: round4(w.gihWr), adjWr: adjWr == null ? null : round4(adjWr), games: w.games };
+    const byDeck = w.byDeck && r.decks ? deckWinRates(w.byDeck, r.decks) : undefined;
+    if (!byId[id] || byId[id].games < w.games) byId[id] = { gihWr: round4(w.gihWr), adjWr: adjWr == null ? null : round4(adjWr), games: w.games, ...(byDeck ? { byDeck } : {}) };
   }
   return { byId, wr: { source: "game-data", asOf: r.asOf, games: r.games }, unmatched };
 }
@@ -205,7 +217,7 @@ const storedAdjusted = (c: StoredCard, centre: number | null | undefined) => (c.
 function carriedWinRates(shard: Shard | null, entry: SetEntry | undefined): SetWinRates {
   const byId: Record<string, WinRate> = {};
   for (const c of (shard?.cards || []) as StoredCard[]) {
-    if (c.wrRaw != null) byId[c.id] = { gihWr: c.wrRaw, adjWr: storedAdjusted(c, entry?.wr.centre), games: c.games ?? 0 };
+    if (c.wrRaw != null) byId[c.id] = { gihWr: c.wrRaw, adjWr: storedAdjusted(c, entry?.wr.centre), games: c.games ?? 0, ...(c.wrByDeck ? { byDeck: c.wrByDeck } : {}) };
   }
   return { byId, wr: entry?.wr ?? { source: null, asOf: null, games: null }, unmatched: [] };
 }
@@ -238,7 +250,8 @@ async function buildShard(http: Http, set: UniverseSet, archive: Archive, old: {
   const cards = detailed
     .map((c): Card => {
       const r = w.byId[c.id];
-      return { ...c, printSets: oldPrintSets.get(c.id) ?? c.printSets, wrSet: r ? set.code : null, wrRaw: r?.gihWr ?? null, wrDelta: deltaOf(r?.adjWr, centre), games: r?.games ?? null };
+      return { ...c, printSets: oldPrintSets.get(c.id) ?? c.printSets, wrSet: r ? set.code : null, wrRaw: r?.gihWr ?? null, wrDelta: deltaOf(r?.adjWr, centre), games: r?.games ?? null,
+        ...(r?.byDeck ? { wrByDeck: r.byDeck } : {}) };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
   const shard: Shard = { set: set.code, builtAt: today, cards };

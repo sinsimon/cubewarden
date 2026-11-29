@@ -23,8 +23,8 @@ const printingOf = (c: Card): Printing => ({ set: c.set!, number: c.number, scry
 /**
  * One card per oracle id from several set files. printings: each set file's printing of the card, newest set first,
  * after the CubeCobra list's. Win rates: the set the cube shows the card in when that set is
- * loaded, else the most recently released loaded set that has them. printSets: union. The WR Δ travels with its
- * wrSet: each set file has it centred on that set already.
+ * loaded, else the most recently released loaded set that has them. printSets: union. The WR Δ and wrByDeck travel
+ * with their wrSet: each set file has the WR Δ centred on that set already.
  */
 export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<string, Card> = {}): Card[] {
   const released = Object.fromEntries(index.sets.map((s) => [s.code, s.released]));
@@ -42,7 +42,7 @@ export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<
       if (c.set && !seen.printings!.some((x) => x.set === c.set && x.number === c.number)) seen.printings!.push(printingOf(c));
       seen.printSets = [...new Set([...seen.printSets, ...c.printSets])].sort();
       if (seen.wrDelta == null && seen.wrRaw == null && (c.wrDelta != null || c.wrRaw != null)) {
-        Object.assign(seen, { wrDelta: c.wrDelta, wrRaw: c.wrRaw, games: c.games, wrSet: c.wrSet });
+        Object.assign(seen, { wrDelta: c.wrDelta, wrRaw: c.wrRaw, games: c.games, wrSet: c.wrSet, wrByDeck: c.wrByDeck });
       }
     }
   }
@@ -58,7 +58,7 @@ export function mergeCards(shards: Shard[], index: DataIndex, cubeCards: Record<
       // The list's printing first (the one shown), then each set file's: the cube can switch between them.
       printings: cc.set ? [printingOf({ ...base, ...cc, image: cc.image ?? base.image }), ...(base.printings || []).filter((x) => x.set !== cc.set || x.number !== cc.number)] : base.printings,
       ...(cc.ccTags?.length ? { ccTags: cc.ccTags } : {}),
-      ...(own ? { wrDelta: own.wrDelta, wrRaw: own.wrRaw, games: own.games, wrSet: own.wrSet } : {}),
+      ...(own ? { wrDelta: own.wrDelta, wrRaw: own.wrRaw, games: own.games, wrSet: own.wrSet, wrByDeck: own.wrByDeck } : {}),
     });
   }
   return [...out.values()];

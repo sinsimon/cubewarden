@@ -8,5 +8,5 @@ export {
   allowedSets, cardFromPrintings, fetchSetDates, fetchSets, groupByOracle, isPoolPrinting, oracleIdOf, pickPrinting, searchAll, setsQuery, type ScryfallCard,
 } from "./scryfall-cards.ts";
 export {
-  adjustedFromPairs, adjustedOf, CENTRE_RARITIES, centreOf, deltaOf, setCentres, cardRatingsForSet, hasLiveRatings, deckBaselines, eventOf, EVENTS, fetch17Lands, nameMatcher, printedNames, MIN_GAMES, pickWinRateSet, readWinRateFile, withWinRate, type WinRate, type WinRateTable,
+  adjustedFromPairs, adjustedOf, CENTRE_RARITIES, centreOf, deckWinRates, deltaOf, setCentres, cardRatingsForSet, hasLiveRatings, deckBaselines, eventOf, EVENTS, fetch17Lands, nameMatcher, printedNames, MIN_GAMES, pickWinRateSet, readWinRateFile, withWinRate, type Tally, type WinRate, type WinRateTable,
 } from "./winrates.ts";
