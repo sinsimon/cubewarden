@@ -49,7 +49,8 @@ export const STALE_DAYS = 35;
 export const DEFAULT_BUDGET_MINUTES = 300;
 /** Cached HTTP answers older than this are fetched again, so a cache restored from last week is never served. */
 const CACHE_MAX_AGE_DAYS = 3;
-const ARCHIVE_URL = "https://17lands-public.s3.amazonaws.com/analysis_data/game_data/game_data_public.{event}.{format}.csv.gz";
+/** The 17Lands game data archive; the same URL as GAME_URL in scripts/winrates.py. */
+const ARCHIVE_URL = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{event}.{format}.csv.gz";
 /** scripts/winrates.py, seen from src/data/ (sources) or from dist/ (the bundled CLI). */
 const WINRATES_SCRIPT = ["../../scripts/winrates.py", "../scripts/winrates.py"]
   .map((p) => fileURLToPath(new URL(p, import.meta.url))).find((p) => existsSync(p)) ?? "scripts/winrates.py";

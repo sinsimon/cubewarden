@@ -33,7 +33,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-GAME_URL = "https://17lands-public.s3.amazonaws.com/analysis_data/game_data/game_data_public.{event}.{format}.csv.gz"
+GAME_URL = "https://data.17landscapes.com/analysis_data/game_data/game_data_public.{event}.{format}.csv.gz"
 USER_AGENT = "cubewarden/0.1"
 MIN_GAMES = 500
 BASICS = {"Plains", "Island", "Swamp", "Mountain", "Forest", "Wastes"}

@@ -10,7 +10,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 export const USER_AGENT = "cubewarden/0.1";
 
 /** Minimum pause between two network calls to the same host, in milliseconds. */
-const HOST_DELAY: Record<string, number> = { "api.scryfall.com": 100, "cubecobra.com": 500, "www.17lands.com": 1000, "17lands-public.s3.amazonaws.com": 100 };
+const HOST_DELAY: Record<string, number> = { "api.scryfall.com": 100, "cubecobra.com": 500, "www.17lands.com": 1000, "data.17landscapes.com": 100 };
 const DEFAULT_DELAY = 500;
 const ATTEMPTS = 5;
 
