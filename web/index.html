@@ -1764,7 +1764,7 @@ const COLS = [
   { key: "wrDelta", label: "WR Δ", num: true, w: 92, src: "wrDelta", get: (c) => c.wrDelta, cell: (c) => (c.wrDelta == null ? '<span class="nd">no data</span>' : wrWarn(c) + wrd(c.wrDelta)) },
   { key: "wrRaw", label: "Raw WR", num: true, w: 92, hide: "s", src: "wrRaw", get: (c) => c.wrRaw, cell: (c) => (c.wrRaw == null ? '<span class="nd">no data</span>' : wrWarn(c) + E.pct(c.wrRaw)) },
   { key: "ata", label: "ATA", num: true, w: 76, hide: "m", src: "ata", opt: true, get: (c) => c.ata, cell: (c) => (c.ata == null ? '<span class="nd">no data</span>' : `<span title="${esc(`Taken on average at pick ${c.ata.toFixed(2)} (1 = first pick of a pack), over ${(c.ataPicks || 0).toLocaleString("en")} picks in 17Lands ${(c.wrSet || c.set || "").toUpperCase()} drafts`)}">${c.ata.toFixed(2)}</span>`) },
-  { key: "wrArch", label: "WR in archetype", num: true, w: 150, hide: "m", src: "wrArch", opt: true, get: (c) => (archWr.byId[c.id] ? archWr.byId[c.id].delta : null), cell: (c) => archWrCell(c) },
+  { key: "wrArch", label: "WR in archetype", num: true, w: 175, hide: "m", src: "wrArch", opt: true, get: (c) => (archWr.byId[c.id] ? archWr.byId[c.id].delta : null), cell: (c) => archWrCell(c) },
   { key: "ccElo", label: "ELO", num: true, w: 76, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccElo, cell: (c) => (c.ccElo == null ? '<span class="nd">no data</span>' : Math.round(c.ccElo).toLocaleString("en")) },
   { key: "ccCubes", label: "Cubes", num: true, w: 80, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccCubes, cell: (c) => (c.ccCubes == null ? '<span class="nd">no data</span>' : Math.round(c.ccCubes).toLocaleString("en")) },
   { key: "ccPicks", label: "Picks", num: true, w: 80, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccPicks, cell: (c) => (c.ccPicks == null ? '<span class="nd">no data</span>' : Math.round(c.ccPicks).toLocaleString("en")) },
@@ -1886,7 +1886,7 @@ grid.addEventListener("click", (e) => {
   syncGridSelection(); renderSelectionBits(); grid.generateCellPartNames();
 });
 /** Hide columns by priority until the visible ones fit the list's own width (name and the value column always stay). */
-const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "ata", "set", "colors", "wrRaw", "wrArch", "type", "mv", "cost", "wrDelta"];
+const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "set", "colors", "ata", "wrRaw", "wrArch", "type", "mv", "cost", "wrDelta"];
 function sizeTable() {
   const w = ($("#tablewrap").clientWidth || innerWidth) - 4;
   U.cols = U.cols || {};
