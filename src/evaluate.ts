@@ -158,7 +158,7 @@ export function measureRule(rule: Rule, pool: Card[], ctx: MatchContext | undefi
         cards: hit.map((c) => c.id), perCard: Object.fromEntries(hit.map((c) => [c.id, c.mv])) };
     }
     if (m.kind === "avg") {
-      const vals = hit.map((c) => [c.id, metricOf(c, m.metric)] as const);
+      const vals = hit.map((c) => [c.id, metricOf(c, m.metric, ctx)] as const);
       const known = vals.filter((x) => x[1] != null) as (readonly [string, number])[];
       const value = known.length ? known.reduce((s, x) => s + x[1], 0) / known.length : null;
       return { ...base, value, n: known.length, noData: vals.length - known.length, status: statusOf(value, constraint, "avg", m.metric),
@@ -170,11 +170,11 @@ export function measureRule(rule: Rule, pool: Card[], ctx: MatchContext | undefi
     let perCard: Result["perCard"];
     if (m.metric) {
       bad = hit.filter((c) => {
-        const v = metricOf(c, m.metric!);
+        const v = metricOf(c, m.metric!, ctx);
         if (v == null) { noData++; return false; }
         return !inConstraint(v, constraint);
       });
-      perCard = Object.fromEntries(hit.map((c) => [c.id, metricOf(c, m.metric!)]));
+      perCard = Object.fromEntries(hit.map((c) => [c.id, metricOf(c, m.metric!, ctx)]));
     } else {
       const ok = new Set(hit.map((c) => c.id));
       bad = pool.filter((c) => !ok.has(c.id));
@@ -217,9 +217,9 @@ export function evaluate(config: Config, cubeIds: string[], cardsById: Record<st
   const archetypes: Report["archetypes"] = {};
   for (const a of config.archetypes) {
     const pool = archetypePool(cards, a.colors);
-    const mechanics = a.mechanics.map((m) => measureMechanic(m, pool, { scopeColors: a.colors }, factor));
+    const mechanics = a.mechanics.map((m) => measureMechanic(m, pool, { scopeColors: a.colors, archetypeColors: a.colors }, factor));
     const memberIds = new Set(mechanics.flatMap((r) => r.cards));
-    const ctx: MatchContext = { scopeColors: a.colors, member: memberOf(mechanics) };
+    const ctx: MatchContext = { scopeColors: a.colors, archetypeColors: a.colors, member: memberOf(mechanics) };
     const own = config.rules.filter((r) => r.scope.kind === "archetype" && r.scope.id === a.id).map((r) => measureRule(r, pool, ctx, factor));
     const rules = own.concat(allArchetypes.map((r) => inherit(measureRule(r, pool, ctx, factor), r)));
     archetypes[a.id] = { cards: pool.map((c) => c.id), members: [...memberIds], membersScaled: Math.round(memberIds.size * factor),

@@ -96,8 +96,10 @@ its rank among the archetype's cards that have one (`+4.1 · 3/41`). It is not W
 decks, not the set's average common. Limits: decks are grouped by main colours, so WB counts WB decks with a splash
 too; under 200 games in hand within those decks the value is still shown but marked low data (and ranked too); and
 only sets with a public 17Lands game data archive have it (a set still being drafted, read from Card Ratings, has
-none). The card data keeps every colour
-combination per card (`wrByDeck`); agents get it on search and explain results, plus `wrArchetype` in an archetype.
+none). The card data keeps every colour combination per card (`wrByDeck`); agents get it on search and explain
+results, plus `wrArchetype` in an archetype. Rules use it as `wrarch`, in points, inside an archetype:
+`avg(wrarch, member:any) in 2..3.5` (an archetype or "each archetype" rule). Outside an archetype no card has a value,
+so an average there reads "no data" and `wrarch>=2` matches nothing.
 
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall
 query>"`). Win rates are optional: `--winrates <file>` reads precomputed win rates, `--winrates 17lands` reads 17Lands'

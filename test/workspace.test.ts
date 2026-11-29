@@ -139,6 +139,10 @@ describe("WR in archetype", () => {
     expect(r.cards.find((c) => c.id === "WU2")).toMatchObject({ wrArchetype: null });
     expect(r.cards.find((c) => c.id === "WU2")).not.toHaveProperty("wrByDeck");
   });
+  it("search filters on wrarch in an archetype; outside one it matches nothing", () => {
+    expect(w().search("wrarch>=-5", { scope: "wu", respectCubeRules: false }).cards.map((c) => c.id).sort()).toEqual(["W4", "W5"]);
+    expect(w().search("wrarch>=-5", { respectCubeRules: false }).total).toBe(0);
+  });
   it("search outside an archetype has no WR in archetype", () => {
     expect(w().search("c=w", { scope: "W" }).cards[0]).not.toHaveProperty("wrArchetype");
     expect(w().search("c=w").cards[0]).not.toHaveProperty("wrArchetype");

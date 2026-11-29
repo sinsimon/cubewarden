@@ -15,6 +15,8 @@ export const SYNTAX_HELP = `Filters (CubeCobra / Scryfall style; space = and, "o
   is:hybrid  r:common  r:u,r  s:fdn,trk (printed in any of these sets)
   wr>=1.5  wr<0 (17Lands WR Δ: points above or below the average common/uncommon of the card's set)
   wrraw>=55% (raw GIH WR, in percent)  games>=500
+  wrarch>=2 (WR in archetype: points above the 17Lands decks of the archetype's colours; a value only inside an
+                        archetype, e.g. avg(wrarch, member:any) in 2..3.5; elsewhere no card has one)
   elo>=1300  cubes>=1000  picks>=100 (CubeCobra card data)
   tag:"UG Ramp"         a CubeCobra tag on the card in your cube
   member:<mechanic id>  matches that mechanic of the colour or archetype being checked

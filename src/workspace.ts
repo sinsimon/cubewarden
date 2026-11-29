@@ -266,7 +266,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
         const owner = archetype ?? (s.kind === "color" ? project.config.colors.find((c) => c.code === s.color) : undefined);
         const scopeColors = archetype ? archetype.colors : s.kind === "color" && WUBRG.includes(s.color) ? s.color : "";
         archetypeColors = archetype?.colors;
-        ctx = { scopeColors, ...(owner ? { member: memberOf((owner.mechanics || []).map((m) => measureMechanic(m, pool, { scopeColors }, 1))) } : {}) };
+        ctx = { scopeColors, archetypeColors, ...(owner ? { member: memberOf((owner.mechanics || []).map((m) => measureMechanic(m, pool, { scopeColors, archetypeColors }, 1))) } : {}) };
       }
       if (!ctx?.member && usesMember(filter)) throw new Error("member: needs a scope: search in a colour or an archetype (scope W or wu, --scope on the command line)");
       const hits = pool.filter((c) => matches(c, filter, ctx));

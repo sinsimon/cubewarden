@@ -4,21 +4,26 @@ import { colorSet } from "./colors.ts";
 import { FIELD, RETIRED } from "./fields.ts";
 import { cmp, FilterError, num, scryMatches } from "./scryfall-subset.ts";
 import { slug } from "./slug.ts";
+import { wrInArchetype } from "./archetype-wr.ts";
 import { spellMvMatches } from "./spell-costs.ts";
 
 export { FilterError };
 
-/** Where a filter is evaluated: the scope's colours (for "@scope") and its mechanics (for member:). */
+/** Where a filter is evaluated: the scope's colours (for "@scope"), its mechanics (for member:) and, in an archetype,
+ *  the archetype's colours (for wrArch). */
 export interface MatchContext {
   scopeColors?: string;
+  archetypeColors?: string;
   member?: (cardId: string, mechanicId: string) => boolean;
 }
 
 export const isLand = (c: Card) => /\bLand\b/.test(c.type.split("//")[0]);
 export const isCreature = (c: Card) => /\bCreature\b/.test(c.type.split("//")[0]);
 
-export function metricOf(card: Card, metric: Metric | Condition["field"]): number | null {
+/** A card's number for a metric or numeric field; wrArch has one only in an archetype (ctx.archetypeColors). */
+export function metricOf(card: Card, metric: Metric | Condition["field"], ctx?: MatchContext): number | null {
   if (metric === "colorCount") return card.colors.length;
+  if (metric === "wrArch") return wrInArchetype(card, ctx?.archetypeColors)?.delta ?? null;
   return num((card as unknown as Record<string, unknown>)[metric]);
 }
 
@@ -57,7 +62,7 @@ function conditionMatches(card: Card, cond: Condition, ctx?: MatchContext): bool
       break;
     case "spellMv": r = spellMvMatches(card, cond.op, Number(v)); break;
     case "scryfall": r = scryMatches(card, String(v)); break;
-    default: r = cmp(metricOf(card, cond.field), cond.op, Number(v));
+    default: r = cmp(metricOf(card, cond.field, ctx), cond.op, Number(v));
   }
   return cond.not ? !r : r;
 }

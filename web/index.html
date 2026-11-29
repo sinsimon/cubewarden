@@ -989,6 +989,8 @@ function scopeKey(sc) { return sc.kind === "cube" || isShared(sc) ? sc.kind : sc
 function parseScopeKey(k) { if (k === "cube" || k === "allColors" || k === "allArchetypes") return { kind: k }; const [a, b] = k.split(":"); return a === "color" ? { kind: "color", color: b } : { kind: "archetype", id: b }; }
 function isShared(sc) { return !!sc && (sc.kind === "allColors" || sc.kind === "allArchetypes"); }
 const SHARED_NAME = { allColors: "All colours", allArchetypes: "All archetypes" };
+/** An archetype's colours (what wrarch reads), undefined outside an archetype. */
+function archColorsOf(sc) { const a = archOf(sc); return a ? a.colors : undefined; }
 /** The colours "@scope" stands for in a scope, or null where it has no meaning. */
 function scopeColorsOf(sc) {
   if (!sc) return null;
@@ -1084,14 +1086,14 @@ function memberMechs(ms, v) {
 /** Member context of a colour or archetype from evaluated results (cards in the cube). */
 function memberCtxFromResult(sc, r) {
   const sr = scopeRes(r, sc); if (!sr) return null;
-  return { scopeColors: scopeColorsOf(sc), member: (id, v) => memberMechs(sr.mechanics, v).some((m) => m.cards.includes(id)) };
+  return { scopeColors: scopeColorsOf(sc), archetypeColors: archColorsOf(sc), member: (id, v) => memberMechs(sr.mechanics, v).some((m) => m.cards.includes(id)) };
 }
 /** Member context of a colour or archetype computed from its mechanic filters (works for cards outside the cube). */
 function memberCtxByFilters(sc) {
-  const ms = mechList(S.config, sc) || [], scopeColors = scopeColorsOf(sc);
-  return { scopeColors, member: (id, v) => {
+  const ms = mechList(S.config, sc) || [], scopeColors = scopeColorsOf(sc), archetypeColors = archColorsOf(sc);
+  return { scopeColors, archetypeColors, member: (id, v) => {
     const c = byId[id]; if (!c) return false;
-    return memberMechs(ms, v).some((m) => { try { return E.matches(c, m.filter, { scopeColors }); } catch (e) { return false; } });
+    return memberMechs(ms, v).some((m) => { try { return E.matches(c, m.filter, { scopeColors, archetypeColors }); } catch (e) { return false; } });
   } };
 }
 function draftConfig() {
@@ -2313,7 +2315,7 @@ const FIELD_GROUPS = [
   ["Numbers", ["mv", "spellMv", "power", "toughness", "colorCount"]],
   ["Colour", ["colors", "hybrid"]],
   ["Printing", ["set", "rarity"]],
-  ["17Lands", ["wrDelta", "wrRaw", "games"]],
+  ["17Lands", ["wrDelta", "wrRaw", "wrArch", "games"]],
   ["CubeCobra", ["ccElo", "ccCubes", "ccPicks", "ccTag"]],
   ["Advanced", ["member", "scryfall"]],
 ];
@@ -2321,7 +2323,7 @@ const OP_LABEL = { "=": "=", "<": "<", "<=": "≤", ">": ">", ">=": "≥", is: "
 const NEG_LABEL = { is: "is not", contains: "does not contain", includes: "does not include", within: "is not within", in: "is none of", matches: "does not match", "=": "≠" };
 const SETS = (() => { const m = {}; D.cards.forEach((c) => (c.printSets || [c.set]).forEach((s) => (m[s] = (m[s] || 0) + 1))); return Object.keys(m).sort((a, b) => m[b] - m[a]); })();
 const RARITIES = ["common", "uncommon", "rare", "mythic"];
-const SYNTAX = { ccTag: 'tag:', name: 'name:', tag: "otag:", type: "t:", text: "o:", keyword: "kw:", manaCost: "m:", mv: "mv", spellMv: "spellmv", power: "pow", toughness: "tou", colors: "c", colorCount: "ncolors", hybrid: "is:hybrid", set: "s:", rarity: "r:", wrDelta: "wr", wrRaw: "wrraw", games: "games", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", member: "member:", scryfall: "raw" };
+const SYNTAX = { ccTag: 'tag:', name: 'name:', tag: "otag:", type: "t:", text: "o:", keyword: "kw:", manaCost: "m:", mv: "mv", spellMv: "spellmv", power: "pow", toughness: "tou", colors: "c", colorCount: "ncolors", hybrid: "is:hybrid", set: "s:", rarity: "r:", wrDelta: "wr", wrRaw: "wrraw", wrArch: "wrarch", games: "games", ccElo: "elo", ccCubes: "cubes", ccPicks: "picks", member: "member:", scryfall: "raw" };
 function fieldOptions() {
   return FIELD_GROUPS.map(([g, ids]) => ({ group: g, items: ids.filter((id) => E.FIELD[id]).map((id) => [id, E.FIELD[id].label]) }));
 }
@@ -2335,7 +2337,7 @@ function opOptions(f) {
 }
 function defaultValue(f, op) {
   switch (f.type) {
-    case "number": return f.id === "mv" ? 3 : f.id === "spellMv" ? 2 : f.id === "wrDelta" ? 1 : f.id === "games" ? 500 : f.id === "ccElo" ? 1300 : f.id === "ccCubes" ? 1000 : f.id === "ccPicks" ? 100 : 2;
+    case "number": return f.id === "mv" ? 3 : f.id === "spellMv" ? 2 : f.id === "wrDelta" || f.id === "wrArch" ? 1 : f.id === "games" ? 500 : f.id === "ccElo" ? 1300 : f.id === "ccCubes" ? 1000 : f.id === "ccPicks" ? 100 : 2;
     case "percent": return 0.55;
     case "colors": return "W";
     case "bool": return true;
@@ -2460,7 +2462,7 @@ function makeBuilder(root, opts) {
   return { el: wrap, render };
 }
 function constraintEditor(holder, metric, onChange, noneLabel, allowPercent) {
-  const pctMode = metric === "wrRaw", pointsMode = metric === "wrDelta";
+  const unit = E.METRICS[metric] && E.METRICS[metric].unit, pctMode = unit === "percent", pointsMode = unit === "points";
   const toUI = (v) => (v == null || v === "" ? "" : pctMode ? +(v * 100).toFixed(2) : v);
   const fromUI = (s) => (s === "" ? null : pctMode ? Math.round(Number(s) * 100) / 10000 : Number(s));
   const box = h("div", { class: "ce" });
@@ -2738,7 +2740,7 @@ function renderEditor() {
   if (m.kind === "every" && !m.metric) {
     last.append(h("span", { class: "muted" }, "Cards in the scope that don't match break the rule."));
   } else if (m.kind === "every") {
-    last.append(h("span", null, "must have"), selEl(metricOpts, m.metric, (v) => { m.metric = v; o.constraint = v === "wrRaw" ? { kind: "max", max: 0.6 } : v === "wrDelta" ? { kind: "min", min: -2 } : { kind: "max", max: 3 }; rebuild(); }, "txt sel-strong"),
+    last.append(h("span", null, "must have"), selEl(metricOpts, m.metric, (v) => { m.metric = v; o.constraint = v === "wrRaw" ? { kind: "max", max: 0.6 } : v === "wrDelta" || v === "wrArch" ? { kind: "min", min: -2 } : { kind: "max", max: 3 }; rebuild(); }, "txt sel-strong"),
       constraintEditor(o, m.metric, scheduleDraft, "anything (no check)"));
   } else if (m.kind !== "curve") {
     last.append(h("span", null, "should be"), constraintEditor(o, m.kind === "avg" ? m.metric : null, scheduleDraft, null, m.kind === "count"));

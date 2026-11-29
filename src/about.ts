@@ -35,7 +35,7 @@ const oneLine = (s: string) => s.trim().replace(/\s*\n\s*/g, " ");
 function valueText(x: Result, report: Report): string {
   if (x.status === "error" || x.value == null) return "error";
   if (x.constraint?.unit === "percent") return `${x.value}%`;
-  if (x.measure.kind === "avg") return x.measure.metric === "wrRaw" ? pct(x.value) : x.measure.metric === "wrDelta" ? points(x.value) : x.value.toFixed(2);
+  if (x.measure.kind === "avg") return x.measure.metric === "wrRaw" ? pct(x.value) : x.measure.metric === "wrDelta" || x.measure.metric === "wrArch" ? points(x.value) : x.value.toFixed(2);
   const scaled = x.measure.kind === "count" && !x.measure.absolute && report.factor !== 1;
   return `${x.value} cards${scaled ? ` at ${report.targetSize}` : ""}`;
 }

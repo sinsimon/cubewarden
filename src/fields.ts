@@ -1,7 +1,7 @@
 /** Filter fields, the operators each one accepts, and the metrics rules can average. */
 import type { FieldId, Metric, Op } from "./model.ts";
 
-export type DataSource = "cards" | "tags" | "wrDelta" | "wrRaw" | "cubecobra" | "cube" | "config";
+export type DataSource = "cards" | "tags" | "wrDelta" | "wrRaw" | "wrArch" | "cubecobra" | "cube" | "config";
 
 export interface FieldInfo {
   id: FieldId;
@@ -32,6 +32,7 @@ export const FIELDS: FieldInfo[] = [
   { id: "rarity", label: "Rarity", type: "rarity", ops: ["is", "in"], source: "cards" },
   { id: "wrDelta", label: "WR Δ", type: "number", ops: NUM_OPS, source: "wrDelta", hint: "points above (+) or below (−) the average common or uncommon of the card's set, e.g. 1.5 or -1" },
   { id: "wrRaw", label: "Raw WR (GIH)", type: "percent", ops: NUM_OPS, source: "wrRaw" },
+  { id: "wrArch", label: "WR in archetype", type: "number", ops: NUM_OPS, source: "wrArch", hint: "points above (+) or below (−) the 17Lands decks of the archetype's colours, e.g. 2 or -1; only inside an archetype" },
   { id: "games", label: "17Lands games", type: "number", ops: NUM_OPS, source: "wrRaw" },
   { id: "ccElo", label: "CubeCobra ELO", type: "number", ops: NUM_OPS, source: "cubecobra" },
   { id: "ccCubes", label: "CubeCobra cubes", type: "number", ops: NUM_OPS, source: "cubecobra", hint: "number of CubeCobra cubes that include the card" },
@@ -56,9 +57,11 @@ export const RETIRED: Record<string, string> = {
   wrAdj: "The adjusted WR (wrAdj) was replaced by wr, the WR Δ in points above the average common or uncommon of the card's set: rewrite this rule with wr (e.g. avg(wr) in 1..3.5) or wrraw for the raw GIH WR in percent",
 };
 
-export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource }> = {
-  wrDelta: { label: "WR Δ", format: points, source: "wrDelta" },
-  wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw" },
+/** unit: "points" (signed, near = within 1 point) or "percent" (a fraction shown in %, near = within 1%). */
+export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource; unit?: "points" | "percent" }> = {
+  wrDelta: { label: "WR Δ", format: points, source: "wrDelta", unit: "points" },
+  wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw", unit: "percent" },
+  wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points" },
   mv: { label: "Mana value", format: (v) => v.toFixed(2), source: "cards" },
   power: { label: "Power", format: (v) => v.toFixed(1), source: "cards" },
   ccElo: { label: "CubeCobra ELO", format: (v) => v.toFixed(0), source: "cubecobra" },

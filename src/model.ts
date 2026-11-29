@@ -16,7 +16,7 @@ export type ScopeCode = Color | "C" | "L";
 
 export type FieldId =
   | "name" | "tag" | "type" | "text" | "keyword" | "manaCost" | "mv" | "spellMv" | "power" | "toughness"
-  | "colors" | "colorCount" | "hybrid" | "set" | "rarity" | "wrDelta" | "wrRaw" | "games"
+  | "colors" | "colorCount" | "hybrid" | "set" | "rarity" | "wrDelta" | "wrRaw" | "wrArch" | "games"
   | "ccElo" | "ccCubes" | "ccPicks" | "ccTag" | "member" | "scryfall";
 
 export type Op = "is" | "contains" | "in" | "includes" | "within" | "matches" | "=" | "<" | "<=" | ">" | ">=";
@@ -41,7 +41,8 @@ export type Constraint = (
   | { kind: "range"; min: number; max: number }
 ) & { unit?: "percent" };
 
-export type Metric = "wrDelta" | "wrRaw" | "mv" | "power" | "ccElo" | "ccCubes" | "ccPicks" | "colorCount";
+/** wrArch: the WR in archetype (see archetype-wr.ts), a value only inside an archetype. */
+export type Metric = "wrDelta" | "wrRaw" | "wrArch" | "mv" | "power" | "ccElo" | "ccCubes" | "ccPicks" | "colorCount";
 
 /**
  * One bucket of a curve: cards whose mana value (rounded down) is `mv`, from `mv` to `mvMax` when set, or `mv` and

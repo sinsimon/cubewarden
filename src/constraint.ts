@@ -28,7 +28,8 @@ export function statusOf(v: number | null, c: Constraint | null | undefined, kin
   if (v == null) return "nodata";
   const g = Math.abs(gap(v, c));
   if (g === 0) return "ok";
-  const tol = kind === "avg" ? (metric === "wrRaw" ? 0.01 : metric === "wrDelta" ? 1 : 0.25) : 1;
+  const unit = metric && METRICS[metric]?.unit;
+  const tol = kind === "avg" ? (unit === "percent" ? 0.01 : unit === "points" ? 1 : 0.25) : 1;
   return g <= tol + 1e-9 ? "near" : "fail";
 }
 
@@ -59,7 +60,7 @@ export function formatConstraint(c: Constraint | null | undefined, metric?: Metr
     case "max": return "≤ " + f(c.max);
     case "exact": return "= " + f(c.value);
     // Signed ends ("−1.0", "+3.0") read badly around a dash.
-    case "range": return f(c.min) + (metric === "wrDelta" ? " to " : "–") + f(c.max);
+    case "range": return f(c.min) + (metric && METRICS[metric]?.unit === "points" ? " to " : "–") + f(c.max);
   }
 }
 

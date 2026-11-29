@@ -41,7 +41,8 @@ Every rule is the person's: never add one they did not ask for.
   (`avg(wr, member:any) in 1..3.5`, `wr>=1.5`); `wrraw` is the raw GIH WR in percent. Never write `wr` in percent.
 - In an archetype (`--scope <archetype id>`, or explaining its rules and mechanics) cards carry `wrArchetype`: their
   17Lands GIH WR in decks of the archetype's main colours, `delta` in points above those decks' own WR (null for
-  sets without public game data; `lowData: true` under 200 games: a small sample). It is information, not a rule metric.
+  sets without public game data; `lowData: true` under 200 games: a small sample). In archetype rules and archetype searches it is `wrarch` (points, e.g. `avg(wrarch, member:any) in 2..3.5`);
+  outside an archetype it has no value.
 - `spellmv` matches any mana value a card can be cast for as a noncreature spell (its own, an adventure or omen side,
   kicker, flashback and other recasts; X spells go up from X=0); `mv` is only the front face's printed mana value.
   Creatures without a spell side and lands never match `spellmv`. Scryfall cannot filter it.

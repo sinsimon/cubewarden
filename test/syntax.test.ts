@@ -143,6 +143,11 @@ describe("measures", () => {
   it("reads the shorthand 'filter >= n' as a count", () => {
     expect(parseRule("otag:counterspell >= 6")).toEqual(parseRule("count(otag:counterspell) >= 6"));
   });
+  it("reads wrarch, the WR in archetype in points, as a metric and a filter", () => {
+    expect(parseRule("avg(wrarch, member:any) in 2..3.5")).toMatchObject({ measure: { kind: "avg", metric: "wrArch" }, constraint: { kind: "range", min: 2, max: 3.5 } });
+    expect(parseFilter("wrarch>=2").items).toEqual([{ field: "wrArch", op: ">=", value: 2 }]);
+    expect(() => parseRule("avg(wrarch) >= 2%")).toThrowError(/points/);
+  });
   it("rejects an unknown metric and lists the known ones", () => {
     expect(() => parseRule("avg(speed) >= 3")).toThrowError(/Unknown metric "speed".*wr, wrraw, mv/);
   });
@@ -161,6 +166,8 @@ describe("writing rules back as text", () => {
     "every(wr) >= -2",
     "count(wr>=1.5 wr<-0.5)",
     "avg(wrraw) in 54%..62%",
+    "avg(wrarch, member:any) in 2..3.5",
+    "count(wrarch>=2)",
     "avg(mv, t:creature) <= 3",
     "every(s:fdn,trk)",
     "every(mv, t:creature) <= 5",
