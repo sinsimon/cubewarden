@@ -90,6 +90,14 @@ of the commons and uncommons of the card's set, in percentage points. 0 is an av
 A card whose win rate comes from another set is measured against that set. The strength of a set as a whole is not
 in the number. The hosted data keeps each set's mean in `index.json` (`wr.centre`).
 
+**WR in archetype** (a column of the card table, off by default: Columns) reads a card inside one archetype: its GIH WR
+in the 17Lands decks whose main colours are the archetype's colours, minus those decks' own win rate, in points, and
+its rank among the archetype's cards that have one (`+4.1 · 3/41`). It is not WR Δ: the baseline is the archetype's
+decks, not the set's average common. Limits: decks are grouped by main colours, so WB counts WB decks with a splash
+too; under 200 games in hand within those decks the value shows as no data; and only sets with a public 17Lands game
+data archive have it (a set still being drafted, read from Card Ratings, has none). The card data keeps every colour
+combination per card (`wrByDeck`); agents get it on search and explain results, plus `wrArchetype` in an archetype.
+
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall
 query>"`). Win rates are optional: `--winrates <file>` reads precomputed win rates, `--winrates 17lands` reads 17Lands'
 public card ratings, which today only carry games for sets still being drafted. Data is fetched on your computer

@@ -8,6 +8,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Card } from "./model.ts";
 import { aboutMarkdown } from "./about.ts";
+import { archetypeWrText } from "./archetype-wr.ts";
 import { fetchCubeCobra } from "./cubecobra.ts";
 import { exportCsv, mechanicTags } from "./export.ts";
 import { withManaValue } from "./mana-value.ts";
@@ -108,7 +109,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (!rest[0]) throw new UsageError("explain needs a rule id (see `cubewarden rules`)");
         const e = (await load()).explain(rest[0]);
         const text = [line(e).trimStart(), ...(e.byScope || []).map((s) => `  ${s.scope}: ${s.value ?? "?"} ${s.status}`),
-          ...e.cards.map((c) => `  ${c.name}${typeof c.value === "number" ? ` — ${c.value}` : ""}`)].join("\n");
+          ...e.cards.map((c) => `  ${c.name}${typeof c.value === "number" ? ` — ${c.value}` : ""}${c.wrArchetype ? " · " + archetypeWrText(c.wrArchetype) : ""}`)].join("\n");
         out(e, text);
         return 0;
       }
@@ -116,7 +117,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (!rest[0]) throw new UsageError('search needs a filter, e.g. cubewarden search "otag:removal c=w"');
         const mb = args.bool.has("maybeboard");
         const r = (await load()).search(rest[0], { scope: flag("scope"), limit: flag("limit") ? Number(flag("limit")) : undefined, respectCubeRules: !args.bool.has("all-cards"), sort: flag("sort") as SortKey | undefined, source: mb ? "maybeboard" : "all" });
-        out(r, [`${r.total} card(s)${mb ? " in the maybeboard" : ""}`, ...r.cards.map((c) => `  ${c.name} (${c.colors || "C"}, mv ${c.mv}${c.wrDelta != null ? `, WR Δ ${points(c.wrDelta)}` : ""})`)].join("\n"));
+        out(r, [`${r.total} card(s)${mb ? " in the maybeboard" : ""}`, ...r.cards.map((c) => `  ${c.name} (${c.colors || "C"}, mv ${c.mv}${c.wrDelta != null ? `, WR Δ ${points(c.wrDelta)}` : ""}${c.wrArchetype ? ", " + archetypeWrText(c.wrArchetype) : ""})`)].join("\n"));
         return 0;
       }
       case "try": case "apply": {

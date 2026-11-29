@@ -937,6 +937,7 @@ function wrd(v) { return E.METRICS.wrDelta.format(v); }
 const TIP = {
   wrDelta: "WR Δ: 17Lands win rate when drawn, adjusted for the strength of the decks the card was in, in points above or below the typical common/uncommon of its set",
   wrRaw: "Raw WR: 17Lands GIH win rate, games where the card was in hand",
+  wrArch: "WR in archetype: 17Lands GIH win rate in decks of this archetype's main colours (splash included), in points above those decks' own win rate, and the card's rank among this archetype's cards with a value",
   members: "Mechanics are named filters. A card that matches at least one is a member of the archetype. Rules count them with member:<mechanic>, and the CSV can tag cards with them for CubeCobra. Pool: nonland cards in its colours plus colourless",
   noData: "Cards with no WR Δ (no 17Lands data for their set). They are left out of the averages",
   creNon: "Creatures / every other card in this list",
@@ -1757,12 +1758,23 @@ const COLS = [
   { key: "set", label: "Set", w: 112, hide: "m", get: (c) => c.set, cell: (c, id) => { const off = offPrinting(c); return `<span class="setc pr${off ? " off" : ""}" data-printing="${id}" role="button" tabindex="0" aria-haspopup="menu" title="${esc(printingTitle(c))}">${esc(printLabel(c))}${off ? " ⚠" : ""} ▾</span>`; } },
   { key: "wrDelta", label: "WR Δ", num: true, w: 92, src: "wrDelta", get: (c) => c.wrDelta, cell: (c) => (c.wrDelta == null ? '<span class="nd">no data</span>' : wrd(c.wrDelta)) },
   { key: "wrRaw", label: "Raw WR", num: true, w: 92, hide: "s", src: "wrRaw", get: (c) => c.wrRaw, cell: (c) => (c.wrRaw == null ? '<span class="nd">no data</span>' : E.pct(c.wrRaw)) },
+  { key: "wrArch", label: "WR in archetype", num: true, w: 128, hide: "m", src: "wrArch", opt: true, get: (c) => (archWr.byId[c.id] ? archWr.byId[c.id].delta : null), cell: (c) => archWrCell(c) },
   { key: "ccElo", label: "ELO", num: true, w: 76, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccElo, cell: (c) => (c.ccElo == null ? '<span class="nd">no data</span>' : Math.round(c.ccElo).toLocaleString("en")) },
   { key: "ccCubes", label: "Cubes", num: true, w: 80, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccCubes, cell: (c) => (c.ccCubes == null ? '<span class="nd">no data</span>' : Math.round(c.ccCubes).toLocaleString("en")) },
   { key: "ccPicks", label: "Picks", num: true, w: 80, hide: "m", src: "cubecobra", opt: true, get: (c) => c.ccPicks, cell: (c) => (c.ccPicks == null ? '<span class="nd">no data</span>' : Math.round(c.ccPicks).toLocaleString("en")) },
   { key: "ccTags", label: "CubeCobra tags", w: 170, hide: "m", opt: true, get: (c) => (c.ccTags || []).join(", ").toLowerCase() || null, cell: (c) => `<span class="tags" title="${esc((c.ccTags || []).join(", "))}">${esc((c.ccTags || []).join(", "))}</span>` },
   { key: "value", num: true, w: 150 },
 ];
+/** WR in archetype of the listed scope: its colours (none outside an archetype) and each card's value and rank among
+ *  the scope's cards (E.archetypeWrRanks), set by computeRows before the table sorts and draws. */
+let archWr = { colors: "", byId: {} };
+function archWrCell(c) {
+  if (!archWr.colors) return "";
+  const w = archWr.byId[c.id];
+  if (!w) return `<span class="nd" title="${esc(`No WR in ${archWr.colors} decks: under ${E.WR_ARCHETYPE_MIN_GAMES} games in hand in them, or no public 17Lands game data for the card's set`)}">no data</span>`;
+  const title = `${w.colors} decks: GIH WR ${E.pct(w.gihWr)} over ${w.games.toLocaleString("en")} games in hand, ${wrd(w.delta)} points against those decks overall. ${w.rank} of ${w.of} cards of this archetype with a value`;
+  return `<span title="${esc(title)}">${wrd(w.delta)} <span class="dim">· ${w.rank}/${w.of}</span></span>`;
+}
 function valueKey(res, id) {
   if (!res || !res.perCard || !(id in res.perCard)) return null;
   const v = res.perCard[id];
@@ -1861,7 +1873,7 @@ grid.addEventListener("click", (e) => {
   syncGridSelection(); renderSelectionBits(); grid.generateCellPartNames();
 });
 /** Hide columns by priority until the visible ones fit the list's own width (name and the value column always stay). */
-const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "set", "colors", "wrRaw", "type", "mv", "cost", "wrDelta"];
+const HIDE_ORDER = ["ccTags", "ccPicks", "ccCubes", "ccElo", "wrArch", "set", "colors", "wrRaw", "type", "mv", "cost", "wrDelta"];
 function sizeTable() {
   const w = ($("#tablewrap").clientWidth || innerWidth) - 4;
   U.cols = U.cols || {};
@@ -1875,6 +1887,8 @@ let vfError = null;
 function computeRows() {
   const r = tableR(), sr = scopeRes(r, U.scope), res = tableSel();
   let ids = sr.cards.slice();
+  const arch = archOf(U.scope);
+  archWr = { colors: arch ? E.colorSet(arch.colors) : "", byId: E.archetypeWrRanks(ids.map((id) => byId[id]), arch && arch.colors) };
   const qRaw = String($("#q").value || "").trim(), q = qRaw.toLowerCase();
   vfError = null;
   const ctxQ = ctxForScope(U.scope, r);
@@ -2151,7 +2165,7 @@ $("#btnCols").addEventListener("click", () => {
   U.cols = U.cols || {};
   const opts = COLS.filter((c) => c.opt);
   openModal([drawerHeadModal("Columns"), h("div", { class: "dr-b" }, h("p", { class: "help muted", style: "margin:0;font-size:12.5px" }, D.sources.cubecobra || ""),
-    ...opts.map((c) => { const cb = h("input", { type: "checkbox" }); cb.checked = !!U.cols[c.key]; cb.addEventListener("change", () => { U.cols[c.key] = cb.checked; save(); renderTable(); }); return h("label", { class: "row", style: "gap:8px" }, cb, ({ ccElo: "CubeCobra ELO", ccCubes: "Cubes on CubeCobra that include the card", ccPicks: "Picks on CubeCobra", ccTags: "Tags on your CubeCobra cube (from the import)" })[c.key]); })),
+    ...opts.map((c) => { const cb = h("input", { type: "checkbox" }); cb.checked = !!U.cols[c.key]; cb.addEventListener("change", () => { U.cols[c.key] = cb.checked; save(); renderTable(); }); return h("label", { class: "row", style: "gap:8px" }, cb, ({ ccElo: "CubeCobra ELO", ccCubes: "Cubes on CubeCobra that include the card", ccPicks: "Picks on CubeCobra", ccTags: "Tags on your CubeCobra cube (from the import)", wrArch: "WR in archetype: 17Lands win rate in decks of the archetype's colours, with its rank" })[c.key]); })),
     h("div", { class: "dr-f" }, h("button", { class: "btn primary", type: "button", onclick: closeModal }, "Done"))], "Columns");
 });
 $("#q").addEventListener("input", debounce(() => renderTable(), 80));
@@ -3102,7 +3116,7 @@ function demoState() { return { version: 1, config: clone(D.seed), original: D.c
 function renderData() {
   const cubeCards = S.current.map((id) => byId[id]);
   const noDelta = cubeCards.filter((c) => c.wrDelta == null).length, noRaw = cubeCards.filter((c) => c.wrRaw == null).length;
-  const labels = { cards: "Card data", tags: "Oracle tags", wrRaw: "Raw WR", wrDelta: "WR Δ", cube: "Cube list", cubecobra: "CubeCobra data" };
+  const labels = { cards: "Card data", tags: "Oracle tags", wrRaw: "Raw WR", wrDelta: "WR Δ", wrArch: "WR in archetype", cube: "Cube list", cubecobra: "CubeCobra data" };
   const body = h("div", { class: "dr-b" });
   body.append(h("dl", { class: "src", html: Object.entries(D.sources).map(([k, v]) => `<dt>${esc(labels[k] || k)}</dt><dd>${esc(v)}</dd>`).join("") }));
   body.append(h("div", { class: "live neutral" },

@@ -27,6 +27,7 @@ import { filterToText, parseFilter, parseRule, ruleToText } from "./syntax.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, enemyLabel } from "./star.ts";
 import { cardTableView } from "./card-table.ts";
+import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_MIN_GAMES } from "./archetype-wr.ts";
 import { createWorkspace, cubeAllows, sortCards, type Project, type SearchSource, type SortKey } from "./workspace.ts";
 import { loadHosted, resolveNames } from "./hosted.ts";
 
@@ -93,7 +94,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue,
+  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_MIN_GAMES,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -175,6 +176,9 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   with reference cubes loaded, each card has refs (how many of them play it, out of refsOf)
   wr = WR Δ: 17Lands adjusted WR in points above (+) or below (−) the average common/uncommon of the card's set
        (wr>=1.5, avg(wr, member:any) in 1..3.5); wrraw = raw GIH WR in percent (wrraw>=55%)
+  wrByDeck on search/explain cards: GIH WR per 17Lands deck main colours ({"WB": {gihWr, games, delta}}, delta = points
+       above those decks' own WR), sets with public game data only; wrArchetype: the same in the archetype's colours,
+       when searching in an archetype or explaining one of its rules/mechanics (null under 200 games or no data)
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
   applyChanges({add, remove, toMaybeboard})   make the swap (the page saves and redraws); toMaybeboard keeps the removed cards aside;
                                   add "Name (SET)" or "Name (SET) 143" to add a card in that printing
@@ -208,7 +212,7 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
   const tools = [
     { name: "cubewarden_check", description: "Rules and mechanics of the cube that are not met", inputSchema: { type: "object", properties: {} }, run: () => api.check() },
     { name: "cubewarden_explain", description: "A rule's value, target and the cards behind it", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.explain(a.id) },
-    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. source: \"maybeboard\" searches only the cards kept aside", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
+    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
       run: (a: { filter: string; scope?: string; sort?: SortKey; limit?: number; source?: SearchSource }) => api.search(a.filter, a) },
     { name: "cubewarden_try_changes", description: "Effect of adding/removing cards on every rule, without saving", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.tryChanges(a) },
     { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },

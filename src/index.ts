@@ -29,3 +29,4 @@ export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./re
 export { SYNTAX_HELP } from "./syntax-help.ts";
 export { chordBadgeT, enemyLabel, fitLines, type ChordLabel, type StarGeometry } from "./star.ts";
 export { cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
+export { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_MIN_GAMES, wrInArchetype, type ArchetypeWr, type RankedArchetypeWr } from "./archetype-wr.ts";

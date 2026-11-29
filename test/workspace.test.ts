@@ -121,6 +121,31 @@ describe("search", () => {
   });
 });
 
+describe("WR in archetype", () => {
+  // W2 (in the cube, flying: the archetype's "fly" mechanic counts it) and W4 (outside) have per-deck win rates.
+  const pool = {
+    ...cardsById,
+    W2: { ...cardsById.W2, wrByDeck: { WU: { gihWr: 0.6, games: 800, delta: 4.5 }, WB: { gihWr: 0.5, games: 900, delta: -1 } } },
+    W4: { ...cardsById.W4, wrByDeck: { WU: { gihWr: 0.5, games: 300, delta: -2 } } },
+  };
+  const w = () => createWorkspace(project(), pool);
+
+  it("search in an archetype gives each card its WR in the archetype's colours, null without one; every card keeps its raw wrByDeck", () => {
+    const r = w().search("t:creature", { scope: "wu", respectCubeRules: false, sort: "name" });
+    expect(r.cards.find((c) => c.id === "W4")).toMatchObject({ wrArchetype: { colors: "WU", gihWr: 0.5, games: 300, delta: -2 }, wrByDeck: pool.W4.wrByDeck });
+    expect(r.cards.find((c) => c.id === "WU2")).toMatchObject({ wrArchetype: null });
+    expect(r.cards.find((c) => c.id === "WU2")).not.toHaveProperty("wrByDeck");
+  });
+  it("search outside an archetype has no WR in archetype", () => {
+    expect(w().search("c=w", { scope: "W" }).cards[0]).not.toHaveProperty("wrArchetype");
+    expect(w().search("c=w").cards[0]).not.toHaveProperty("wrArchetype");
+  });
+  it("explain of an archetype's mechanic gives its cards' WR in the archetype's colours; a colour rule does not", () => {
+    expect(w().explain("fly").cards).toMatchObject([{ id: "W2", wrArchetype: { colors: "WU", delta: 4.5, games: 800, gihWr: 0.6 } }]);
+    expect(w().explain("w-cre").cards[0]).not.toHaveProperty("wrArchetype");
+  });
+});
+
 describe("search with member:", () => {
   // Outside the cube in WU: U2 (mv 2), WU2 (mv 2, hybrid), C1 (mv 2), W4 (mv 2), W5 (mv 3, flying).
   function memberProject(): Project {

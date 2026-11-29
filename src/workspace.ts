@@ -2,7 +2,8 @@
  * The workspace: one cube project and the operations people and agents run on it. The CLI, the page's
  * window.cubewarden object and its WebMCP tools are thin doors onto these same functions.
  */
-import type { Card, Condition, Config, Constraint, Filter, Measure, Mechanic, Printing, Rule, Scope } from "./model.ts";
+import type { Card, Condition, Config, Constraint, DeckWr, Filter, Measure, Mechanic, Printing, Rule, Scope } from "./model.ts";
+import { wrInArchetype, type ArchetypeWr } from "./archetype-wr.ts";
 import { WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Report, type Result, type SharedSummary } from "./evaluate.ts";
@@ -57,8 +58,15 @@ export interface CheckResult {
   warnings: Finding[];
 }
 
-/** wrDelta = WR Δ in points (see Card.wrDelta). */
-export interface CardSummary { id: string; name: string; colors: string; type: string; mv: number; wrDelta: number | null; set: string | null }
+/**
+ * wrDelta = WR Δ in points (see Card.wrDelta); wrByDeck = the card's GIH WR per deck main colours, when its set has
+ * public game data (see Card.wrByDeck); wrArchetype = its WR in the decks of the archetype's colours, only in an
+ * archetype (null without data or under WR_ARCHETYPE_MIN_GAMES games).
+ */
+export interface CardSummary {
+  id: string; name: string; colors: string; type: string; mv: number; wrDelta: number | null; set: string | null;
+  wrByDeck?: Record<string, DeckWr>; wrArchetype?: ArchetypeWr | null;
+}
 
 export interface Explanation extends Finding {
   description?: string;
@@ -90,8 +98,13 @@ export interface Delta {
 const COLOR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colourless", L: "Lands" };
 const NOT_MET: Status[] = ["near", "fail", "error"];
 
-export function summarizeCard(c: Card): CardSummary {
-  return { id: c.id, name: c.name, colors: c.colors, type: c.type, mv: c.mv, wrDelta: c.wrDelta ?? null, set: c.set };
+/** archetypeColors: the colours of the archetype the card is read in, for wrArchetype. */
+export function summarizeCard(c: Card, archetypeColors?: string): CardSummary {
+  return {
+    id: c.id, name: c.name, colors: c.colors, type: c.type, mv: c.mv, wrDelta: c.wrDelta ?? null, set: c.set,
+    ...(c.wrByDeck ? { wrByDeck: c.wrByDeck } : {}),
+    ...(archetypeColors ? { wrArchetype: wrInArchetype(c, archetypeColors) } : {}),
+  };
 }
 
 /** "cube" | "color:W" | "archetype:wu" | "allColors" | "allArchetypes" ↔ Scope. */
@@ -133,11 +146,11 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
     throw new Error(`Unknown scope "${text}" (use cube, color:W…L, allColors, allArchetypes${archetypes ? ", " + archetypes : ""})`);
   }
 
-  /** Every result in the report with its scope label, in a stable order. */
-  function allResults(r: Report): { scope: string; res: Result; text: string; description?: string }[] {
-    const out: { scope: string; res: Result; text: string; description?: string }[] = [];
+  /** Every result in the report with its scope label (and an archetype's colours), in a stable order. */
+  function allResults(r: Report): { scope: string; res: Result; text: string; description?: string; colors?: string }[] {
+    const out: { scope: string; res: Result; text: string; description?: string; colors?: string }[] = [];
     const ruleOf = new Map(project.config.rules.map((x) => [x.id, x]));
-    const push = (scope: string, res: Result, text: string, description?: string) => out.push({ scope, res, text, description });
+    const push = (scope: string, res: Result, text: string, description?: string, colors?: string) => out.push({ scope, res, text, description, colors });
     for (const res of r.cube.rules) push("whole cube", res, ruleToText(ruleOf.get(res.id)!), ruleOf.get(res.id)?.description);
     for (const col of project.config.colors) {
       const cr = r.colors[col.code];
@@ -149,8 +162,8 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       const ar = r.archetypes[a.id];
       if (!ar) continue;
       const label = a.name || a.colors;
-      ar.mechanics.forEach((m, i) => push(label, m, ruleToText(a.mechanics[i])));
-      ar.rules.forEach((x) => push(label, x, ruleToText(ruleOf.get(x.id)!), ruleOf.get(x.id)?.description));
+      ar.mechanics.forEach((m, i) => push(label, m, ruleToText(a.mechanics[i]), undefined, a.colors));
+      ar.rules.forEach((x) => push(label, x, ruleToText(ruleOf.get(x.id)!), ruleOf.get(x.id)?.description, a.colors));
     }
     return out;
   }
@@ -227,7 +240,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       }
       return {
         ...finding(hit.scope, hit.res, hit.text), description: hit.description,
-        cards: hit.res.cards.map((cid) => ({ ...summarizeCard(cardsById[cid]), value: hit.res.perCard[cid] })),
+        cards: hit.res.cards.map((cid) => ({ ...summarizeCard(cardsById[cid], hit.colors), value: hit.res.perCard[cid] })),
       };
     },
 
@@ -243,6 +256,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
         : Object.values(cardsById).filter((c) => !inCube.has(c.id));
       if (source === "all" && o.respectCubeRules !== false) pool = pool.filter(cubeAllows(project.config));
       let ctx: MatchContext | undefined;
+      let archetypeColors: string | undefined;
       if (o.scope) {
         const s = o.scope.includes(":") || o.scope === "cube" ? parseScope(o.scope)
           : project.config.archetypes.some((a) => a.id === o.scope) ? parseScope("archetype:" + o.scope) : parseScope("color:" + o.scope);
@@ -251,12 +265,13 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
         const archetype = s.kind === "archetype" ? project.config.archetypes.find((a) => a.id === s.id) : undefined;
         const owner = archetype ?? (s.kind === "color" ? project.config.colors.find((c) => c.code === s.color) : undefined);
         const scopeColors = archetype ? archetype.colors : s.kind === "color" && WUBRG.includes(s.color) ? s.color : "";
+        archetypeColors = archetype?.colors;
         ctx = { scopeColors, ...(owner ? { member: memberOf((owner.mechanics || []).map((m) => measureMechanic(m, pool, { scopeColors }, 1))) } : {}) };
       }
       if (!ctx?.member && usesMember(filter)) throw new Error("member: needs a scope: search in a colour or an archetype (scope W or wu, --scope on the command line)");
       const hits = pool.filter((c) => matches(c, filter, ctx));
       sortCards(hits, o.sort ?? "cubes");
-      return { total: hits.length, cards: hits.slice(0, o.limit ?? 50).map(summarizeCard) };
+      return { total: hits.length, cards: hits.slice(0, o.limit ?? 50).map((c) => summarizeCard(c, archetypeColors)) };
     },
 
     tryChanges(ch: Changes): Delta {

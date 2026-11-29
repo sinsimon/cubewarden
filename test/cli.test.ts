@@ -129,6 +129,16 @@ describe("cubewarden CLI", () => {
     expect(r.out).toContain("Dawn Skirmisher (W, mv 2, WR Δ +5.0)");
     expect(r.out).toContain("Sky Spy (U, mv 2, WR Δ −1.2)");
   });
+  it("search and explain in an archetype print each card's WR in the archetype's colours", async () => {
+    const dir = setup();
+    const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));
+    const byDeck = (id: string, w: object) => Object.assign(cards.find((c: { id: string }) => c.id === id), { wrByDeck: w });
+    byDeck("U3", { WU: { gihWr: 0.6, games: 800, delta: 4.5 } });
+    byDeck("W2", { WU: { gihWr: 0.5, games: 300, delta: -2 } });
+    writeFileSync(join(dir, "cards.json"), JSON.stringify(cards));
+    expect((await cli(dir, "search", "member:fly", "--scope", "wu", "--all-cards")).out).toContain("Sky Spy (U, mv 2, WR Δ −1.2, WR in WU +4.5 over 800 games)");
+    expect((await cli(dir, "explain", "fly")).out).toContain("  W2 · WR in WU −2.0 over 300 games");
+  });
   it("search reads member: in the colour or archetype given with --scope", async () => {
     const dir = setup();
     expect((await cli(dir, "search", "member:fly", "--scope", "wu", "--all-cards")).out).toContain("Sky Spy");
