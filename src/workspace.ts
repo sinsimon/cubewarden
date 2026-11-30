@@ -266,7 +266,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
 
     /** Cards outside the cube that match. source "maybeboard": only the cards kept aside, all of them (the cube's
      *  "every card" rules do not apply to cards the designer chose to keep). */
-    search(filterText: string, o: { scope?: string; limit?: number; respectCubeRules?: boolean; sort?: SortKey; source?: SearchSource } = {}) {
+    search(filterText: string, o: { scope?: string; limit?: number; respectCubeRules?: boolean; sort?: SortKey; reverse?: boolean; source?: SearchSource } = {}) {
       const filter = parseFilter(filterText);
       const source = o.source ?? "all";
       if (!SEARCH_SOURCES.includes(source)) throw new Error(`Unknown source "${source}" (${SEARCH_SOURCES.join(", ")})`);
@@ -290,7 +290,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       }
       if (!ctx?.member && usesMember(filter)) throw new Error("member: needs a scope: search in a colour or an archetype (scope W or wu, --scope on the command line)");
       const hits = pool.filter((c) => matches(c, filter, ctx));
-      sortCards(hits, o.sort ?? "cubes");
+      sortCards(hits, o.sort ?? "cubes", { reverse: o.reverse });
       return { total: hits.length, cards: hits.slice(0, o.limit ?? 50).map((c) => summarizeCard(c, archetypeColors)) };
     },
 
@@ -580,23 +580,26 @@ export function cubeAllows(config: Config): (c: Card) => boolean {
 export const SEARCH_SOURCES = ["all", "maybeboard"] as const;
 export type SearchSource = (typeof SEARCH_SOURCES)[number];
 
-/** Sort keys for search results; numbers sort high to low (mv and ata low to high), missing values last, then by name. */
+/** Sort keys for search results; numbers sort high to low (mv and ata low to high), missing values last, then by name.
+ *  reverse sorts the other way, missing values still last. */
 export const SORT_KEYS = { cubes: "ccCubes", elo: "ccElo", picks: "ccPicks", wr: "wrDelta", wrraw: "wrRaw", ata: "ata", mv: "mv", name: "name" } as const;
 /** Sorted low to high: a lower mana value or an earlier pick comes first. */
 const LOW_FIRST = new Set<string>(["mv", "ata"]);
 export type SortKey = keyof typeof SORT_KEYS;
 
-/** A sort key, or a value per card (sorted like the metrics: high to low, missing last, then by name). */
-export function sortCards<T extends Card>(cards: T[], key: SortKey | ((c: Card) => number | null | undefined)): T[] {
+/** A sort key, or a value per card (sorted like the metrics: high to low, missing last, then by name).
+ *  reverse: the other way (low to high; mv and ata high to low; name Z to A). Missing values stay last either way,
+ *  and ties stay A to Z. */
+export function sortCards<T extends Card>(cards: T[], key: SortKey | ((c: Card) => number | null | undefined), opts: { reverse?: boolean } = {}): T[] {
   const f = typeof key === "function" ? key : SORT_KEYS[key];
   if (!f) throw new Error(`Unknown sort "${key}" (${Object.keys(SORT_KEYS).join(", ")})`);
   const val = (c: Card) => (typeof f === "function" ? f(c) ?? null : f === "name" ? null : metricOf(c, f));
+  const sign = (typeof f === "string" && LOW_FIRST.has(f) ? 1 : -1) * (opts.reverse ? -1 : 1);
   return cards.sort((a, b) => {
-    if (f !== "name") {
-      const x = val(a), y = val(b);
-      if (x == null || y == null) { if (x != null) return -1; if (y != null) return 1; }
-      else if (x !== y) return typeof f === "string" && LOW_FIRST.has(f) ? x - y : y - x;
-    }
+    if (f === "name") return a.name.localeCompare(b.name) * (opts.reverse ? -1 : 1);
+    const x = val(a), y = val(b);
+    if (x == null || y == null) { if (x != null) return -1; if (y != null) return 1; }
+    else if (x !== y) return (x - y) * sign;
     return a.name.localeCompare(b.name);
   });
 }

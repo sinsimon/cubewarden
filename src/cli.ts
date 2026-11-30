@@ -27,7 +27,8 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   explain <rule id>             a rule's value, target and the cards behind it
   search "<filter>"             cards outside the cube that match (--scope W|wu, --limit 50,
                                 --sort cubes|elo|picks|wr|wrraw|ata|mv|name (default cubes: most used on
-                                CubeCobra; wr = WR Δ), --all-cards to ignore the cube's "every card" rules,
+                                CubeCobra; wr = WR Δ), --reverse to sort the other way (lowest first; cards
+                                with no data stay last), --all-cards to ignore the cube's "every card" rules,
                                 --maybeboard to look only at the cards kept aside);
                                 member:<mechanic>|any|primary|secondary needs --scope
   try --add <card> --remove <card>    effect of a swap on every rule, without saving
@@ -60,7 +61,7 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
 `;
 
 interface Args { _: string[]; flags: Record<string, string[]>; bool: Set<string> }
-const BOOL = new Set(["json", "numbers", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard"]);
+const BOOL = new Set(["json", "numbers", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse"]);
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {}, bool: new Set() };
   for (let i = 0; i < argv.length; i++) {
@@ -120,7 +121,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "search": {
         if (!rest[0]) throw new UsageError('search needs a filter, e.g. cubewarden search "otag:removal c=w"');
         const mb = args.bool.has("maybeboard");
-        const r = (await load()).search(rest[0], { scope: flag("scope"), limit: flag("limit") ? Number(flag("limit")) : undefined, respectCubeRules: !args.bool.has("all-cards"), sort: flag("sort") as SortKey | undefined, source: mb ? "maybeboard" : "all" });
+        const r = (await load()).search(rest[0], { scope: flag("scope"), limit: flag("limit") ? Number(flag("limit")) : undefined, respectCubeRules: !args.bool.has("all-cards"), sort: flag("sort") as SortKey | undefined, reverse: args.bool.has("reverse"), source: mb ? "maybeboard" : "all" });
         out(r, [`${r.total} card(s)${mb ? " in the maybeboard" : ""}`, ...r.cards.map((c) => `  ${c.name} (${c.colors || "C"}, mv ${c.mv}${c.wrDelta != null ? `, WR Δ ${points(c.wrDelta)}` : ""}${c.wrArchetype ? ", " + archetypeWrText(c.wrArchetype) : ""}${c.ata != null ? `, ATA ${c.ata.toFixed(2)}` : ""})`)].join("\n"));
         return 0;
       }

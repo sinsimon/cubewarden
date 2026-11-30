@@ -1602,6 +1602,8 @@ function renderHead() {
   } else if (sc.kind === "cube") { title = `<span class="tt">${esc(S.config.cube.name || "Whole cube")}</span>`; meta = "Every card in the cube"; acts = `<vaadin-button theme="small" data-act="new-rule">+ Rule</vaadin-button><vaadin-button theme="small" data-act="edit-cube">Cube settings</vaadin-button>`; }
   else if (sc.kind === "color") { title = `${scopeIcon(sc.color, "lg")}<span class="tt">${CNAME[sc.color] || sc.color}</span>`; meta = colorScopeDesc(sc.color); acts = ADD_BTN; }
   else { const a = archOf(sc); title = `<span style="display:inline-flex">${colorPips(a.colors, "lg")}</span><span class="tt">${esc(archLabel(a))}</span>`; meta = `Nonland cards in ${a.colors.split("").join("/")} and colourless, <span title="${esc(TIP.members)}"><b>${sr.members.length}</b> members${scaledOn() ? ` (${sr.membersScaled} scaled)` : ""}</span>`; acts = `${ADD_BTN}<vaadin-button theme="small" data-act="edit-arch">Edit archetype</vaadin-button>`; }
+  // The All cards tab gets its own Add cards, as a rule or mechanic does in its panel: it searches this scope.
+  if (!U.sel && !isShared(sc)) acts = `<vaadin-button theme="small primary" data-act="add-here" title="Search cards outside the cube in ${esc(scopeName(sc))}">Add cards</vaadin-button>` + acts;
   $("#titleRow").innerHTML = `<h1>${title}</h1>${countsBadge(sc)}<span class="acts">${acts}</span>`;
   $("#descBox").innerHTML = descHtml(sc);
   const s = statsFor(sr.cards, "wrDelta");
@@ -2172,6 +2174,7 @@ function handleAct(a) {
     case "mb-drop": dropFromMaybeboard([...selected]); break;
     case "replace": openFind("replace", true); break;
     case "add": openFind("add", false); break;
+    case "add-here": openFind("add", false, true); break;
     case "clear-selection": selected.clear(); renderTable(); break;
     case "prev-scope": stepScope(-1); break;
     case "next-scope": stepScope(1); break;
@@ -2841,7 +2844,8 @@ function deleteDraftTarget() {
 }
 
 /* ================= find cards: replace / add ================= */
-function openFind(mode, useRule) {
+/** here: opened from the scope's own page (its All cards tab), so the search starts in that colour or archetype. */
+function openFind(mode, useRule, here) {
   if (draft) cancelDraft();
   if (mode === "replace" && !selected.size) { toast("Select cards to replace first"); return; }
   let filter = { op: "and", items: [] }, from = null;
@@ -2859,7 +2863,7 @@ function openFind(mode, useRule) {
       filter = { op: "and", items: [filter, ...conds].filter((x) => x.field || x.items.length) };
     }
   }
-  find = { mode, out: mode === "replace" ? [...selected] : [], scope: (useRule || mode === "replace") && !isShared(U.scope) ? clone(U.scope) : { kind: "cube" }, onlySets: gateRules().length > 0, q: "", filter, picked: [], from, source: "all" };
+  find = { mode, out: mode === "replace" ? [...selected] : [], scope: E.addCardsScope(U.scope, { here: !!(here || useRule || mode === "replace") }), onlySets: gateRules().length > 0, q: "", filter, picked: [], from, source: "all" };
   drawerKind = "find"; U.view = "work";
   renderAll(); renderDrawer();
 }
@@ -2870,7 +2874,7 @@ function findCompute() {
   const sc = find.scope;
   const ctx = archOf(sc) || sc.kind === "color" ? memberCtxByFilters(sc) : undefined;
   const mb = find.source === "maybeboard";
-  return E.candidates({ op: "and", items }, sc, S.config, byId, S.current, { ctx, respectCubeRules: !mb && find.onlySets, sort: findSortArg(), within: mb ? mbIds() : undefined });
+  return E.candidates({ op: "and", items }, sc, S.config, byId, S.current, { ctx, respectCubeRules: !mb && find.onlySets, sort: findSortArg(), reverse: !!U.findSortRev, within: mb ? mbIds() : undefined });
 }
 /** Maybeboard cards this page knows, out of the cube. */
 function mbIds() { const inCube = new Set(S.current); return (S.maybeboard || []).filter((id) => byId[id] && !inCube.has(id)); }
@@ -2934,7 +2938,9 @@ const FIND_COLS = [
   { k: "type", label: "Type", w: 110, cell: (c) => `<span class="muted" style="font-size:12px">${esc(c.type.split(" — ")[0])}</span>` },
   { k: "set", label: "Set", w: 42, cell: (c) => `<span style="text-transform:uppercase;font-size:11.5px;color:var(--ink-2)">${esc(c.set)}</span>` },
 ];
-function sortLabel() { const k = U.findSort || "cubes"; return k === "name" ? "name" : (FIND_COLS.find((c) => c.sort === k) || {}).long || (FIND_COLS.find((c) => c.sort === k) || {}).label || k; }
+function sortLabel() { const k = U.findSort || "cubes"; return (k === "name" ? "name" : (FIND_COLS.find((c) => c.sort === k) || {}).long || (FIND_COLS.find((c) => c.sort === k) || {}).label || k) + (U.findSortRev ? ", reversed" : ""); }
+/** Keys whose natural order is low to high (E.sortCards); the others run high to low. Reversed, each runs the other way. */
+const FIND_LOW_FIRST = new Set(["mv", "ata", "name"]);
 /** Reference cube counts for the results, worked out once per redraw; null while they load or with none. */
 let findRefs = null;
 function refsCell(c) {
@@ -2961,7 +2967,8 @@ const refreshFind = debounce(() => {
   const res = findCompute();
   if (res.error) { box.innerHTML = `<div class="fb-err">${esc(res.error)}</div>`; renderFindFoot(); return; }
   const list = res.cards, LIM = 150, cols = findCols(), sort = U.findSort || "cubes";
-  const sortTh = (c) => c.sort ? `<th data-fsort="${c.sort}" style="cursor:pointer" title="${esc(c.title || "Sort by " + c.label)}" aria-sort="${sort === c.sort ? "descending" : "none"}">${c.label}${sort === c.sort ? " ↓" : ""}</th>` : `<th title="${esc(c.title || "")}">${c.label}</th>`;
+  const asc = FIND_LOW_FIRST.has(sort) !== !!U.findSortRev;
+  const sortTh = (c) => c.sort ? `<th data-fsort="${c.sort}" style="cursor:pointer" title="${esc((c.title || "Sort by " + c.label) + (sort === c.sort ? ". Click again to reverse" : ""))}" aria-sort="${sort === c.sort ? (asc ? "ascending" : "descending") : "none"}">${c.label}${sort === c.sort ? (asc ? " ↑" : " ↓") : ""}</th>` : `<th title="${esc(c.title || "")}">${c.label}</th>`;
   const picker = `<details class="colpick"><summary>Columns</summary><div class="colpick-menu">${FIND_COLS.map((c) => `<label><input type="checkbox" data-fcol="${c.k}" ${cols.some((x) => x.k === c.k) ? "checked" : ""}> ${esc(c.long || c.label)}</label>`).join("")}</div></details>`;
   box.innerHTML = `<div class="res"><div class="res-note"><span>${find.source === "maybeboard" ? (list.length ? `${list.length} maybeboard card${list.length > 1 ? "s" : ""} match.` : mbIds().length ? "No maybeboard cards match. Loosen the filter or change the colours." : "The maybeboard is empty: ⇧⌫ in the list moves selected cards there.") : list.length ? `${list.length} cards outside the cube match.` : "No cards outside the cube match. Loosen the filter or change the colours."}${list.length > LIM ? ` Showing the first ${LIM}.` : ""} Click a row to pick it.</span>${picker}</div>
     ${list.length ? `<div class="res-scroll"><table style="min-width:${findTableMinWidth(cols)}px"><colgroup><col style="width:28px"><col>${cols.map((c) => `<col style="width:${c.w}px">`).join("")}</colgroup>
@@ -2973,7 +2980,7 @@ const refreshFind = debounce(() => {
 $("#drawer").addEventListener("click", (e) => {
   if (drawerKind !== "find" || !find) return;
   const th = e.target.closest("[data-fsort]");
-  if (th) { U.findSort = th.dataset.fsort; save(); renderDrawer(); return; }
+  if (th) { const k = th.dataset.fsort; U.findSortRev = k === (U.findSort || "cubes") ? !U.findSortRev : false; U.findSort = k; save(); renderDrawer(); return; }
   const colCb = e.target.closest("[data-fcol]");
   if (colCb) { const on = new Set(findCols().map((c) => c.k)); colCb.checked ? on.add(colCb.dataset.fcol) : on.delete(colCb.dataset.fcol); U.findCols = FIND_COLS.filter((c) => on.has(c.k)).map((c) => c.k); save(); refreshFind(); setTimeout(() => { const d = $("#findRes .colpick"); if (d) d.open = true; }, 120); return; }
   const tr = e.target.closest("[data-pick]");

@@ -109,6 +109,11 @@ describe("search", () => {
     expect(w.search("c=w").cards.map((c) => c.name)).toEqual(["Popular", "Niche", "Dawn Skirmisher"]);
     expect(w.search("c=w", { sort: "wr" }).cards.map((c) => c.name)).toEqual(["Niche", "Dawn Skirmisher", "Popular"]);
   });
+  it("sorts the other way with reverse: the lowest WR Δ first, negatives included", () => {
+    const pool = { ...cardsById, P1: card("P1", { name: "Popular", colors: "W", ccCubes: 900, wrDelta: -5 }), P2: card("P2", { name: "Niche", colors: "W", ccCubes: 10, wrDelta: 9 }) };
+    const w = createWorkspace(project(), pool);
+    expect(w.search("c=w", { sort: "wr", reverse: true }).cards.map((c) => c.name)).toEqual(["Popular", "Dawn Skirmisher", "Niche"]);
+  });
   it("limits the search to a colour or archetype", () => {
     const names = ws().search("t:creature", { scope: "wu" }).cards.map((c) => c.id).sort();
     expect(names).toEqual(["U2", "W4", "WU2"].filter((id) => cardsById[id].type.includes("Creature")));

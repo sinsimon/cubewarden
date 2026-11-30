@@ -1,5 +1,6 @@
 /** What the page's card table lists for the selected rule or mechanic. */
 import type { Result } from "./evaluate.ts";
+import type { Scope } from "./model.ts";
 
 /** The All | Counted | Not counted control (Breaking | Passing for "every" rules). */
 export type ShowCards = "all" | "match" | "miss";
@@ -28,4 +29,14 @@ export function cardTableView(ids: readonly string[], res: Result | null | undef
   if (isCount && !opts.showOthers) return { ids: ids.filter((id) => hit.has(id)), marked: null, showControl: false, valueColumn: false, othersToggle: true };
   const rows = opts.show === "match" ? ids.filter((id) => hit.has(id)) : opts.show === "miss" ? ids.filter((id) => !hit.has(id)) : ids.slice();
   return { ids: rows, marked: hit, showControl: true, valueColumn: true, othersToggle: isCount };
+}
+
+/**
+ * Where Add cards (and Replace) search: the colour or archetype on screen when opened from that scope's own page (its
+ * All cards tab, a rule or mechanic, Replace), else the whole pool. All colours and All archetypes have no pool of
+ * their own: the whole pool.
+ */
+export function addCardsScope(scope: Scope, opts: { here: boolean }): Scope {
+  if (!opts.here || scope.kind === "allColors" || scope.kind === "allArchetypes") return { kind: "cube" };
+  return structuredClone(scope);
 }

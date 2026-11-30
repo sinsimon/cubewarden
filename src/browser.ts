@@ -26,7 +26,7 @@ import { referenceCounts, type ReferenceState } from "./references.ts";
 import { filterToText, parseFilter, parseRule, ruleToText } from "./syntax.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, enemyLabel } from "./star.ts";
-import { cardTableView } from "./card-table.ts";
+import { addCardsScope, cardTableView } from "./card-table.ts";
 import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES } from "./archetype-wr.ts";
 import { wrWarnings, wrWarningText } from "./wr-warnings.ts";
 import { createWorkspace, cubeAllows, sortCards, type Project, type SearchSource, type SortKey } from "./workspace.ts";
@@ -36,10 +36,10 @@ interface PageData { builtAt: string; cards: Card[]; cube: { name: string; sourc
 type Win = typeof globalThis & { CUBE_DATA?: PageData; CubeEngine?: unknown; cubewarden?: unknown; cubewardenAttach?: unknown };
 const W = globalThis as Win;
 
-/** Cards outside the cube matching a filter in a scope's colours. Options: ctx, respectCubeRules, sort, and
+/** Cards outside the cube matching a filter in a scope's colours. Options: ctx, respectCubeRules, sort, reverse, and
  *  within: look only at these cards (the maybeboard). */
 function candidates(filter: Filter, scope: Scope | null, config: Config, cardsById: Record<string, Card>, cubeIds: string[],
-  opts: { ctx?: MatchContext; respectCubeRules?: boolean; sort?: SortKey | ((c: Card) => number | null | undefined); within?: string[] } = {}) {
+  opts: { ctx?: MatchContext; respectCubeRules?: boolean; sort?: SortKey | ((c: Card) => number | null | undefined); reverse?: boolean; within?: string[] } = {}) {
   const inCube = new Set(cubeIds);
   let pool = (opts.within ? [...new Set(opts.within)].map((id) => cardsById[id]).filter(Boolean) : Object.values(cardsById)).filter((c) => !inCube.has(c.id));
   if (opts.respectCubeRules) pool = pool.filter(cubeAllows(config));
@@ -48,7 +48,7 @@ function candidates(filter: Filter, scope: Scope | null, config: Config, cardsBy
   for (const c of pool) {
     try { if (matches(c, filter, opts.ctx)) out.push(c); } catch (e) { return { error: (e as Error).message, cards: [] as Card[] }; }
   }
-  return { cards: sortCards(out, opts.sort ?? "cubes") };
+  return { cards: sortCards(out, opts.sort ?? "cubes", { reverse: opts.reverse }) };
 }
 
 /** The cube's "every card" rules (primary, whole cube): what "Only cards your cube rules allow" applies. */
@@ -95,7 +95,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, leftOutText, PROVISIONAL_SHARE,
+  chordBadgeT, enemyLabel, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, leftOutText, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -174,7 +174,8 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
 const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same operations as the cubewarden CLI.
   check()                         rules and mechanics not met (primary = failing, secondary = warnings)
   explain(id)                     a rule's value, target and cards
-  search(filter, {scope, sort, limit, source})   cards outside the cube; sort: cubes (default), elo, picks, wr, wrraw, ata, mv, name;
+  search(filter, {scope, sort, reverse, limit, source})   cards outside the cube; sort: cubes (default), elo, picks, wr, wrraw, ata, mv, name;
+                                  reverse: true sorts the other way (lowest first; cards with no data stay last);
                                   source: "maybeboard" looks only at the cards kept aside (all of them, whatever the
                                   "every card" rules say); member: needs a scope (a colour like "W" or an archetype id);
                                   with reference cubes loaded, each card has refs (how many of them play it, out of refsOf)
@@ -231,8 +232,8 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
   const tools = [
     { name: "cubewarden_check", description: "Rules and mechanics of the cube that are not met", inputSchema: { type: "object", properties: {} }, run: () => api.check() },
     { name: "cubewarden_explain", description: "A rule's value, target and the cards behind it", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.explain(a.id) },
-    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, ata (17Lands average pick when taken, earliest first), mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks; the filter can then use wrarch (that delta, e.g. wrarch>=2)", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
-      run: (a: { filter: string; scope?: string; sort?: SortKey; limit?: number; source?: SearchSource }) => api.search(a.filter, a) },
+    { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, ata (17Lands average pick when taken, earliest first), mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. reverse: true sorts the other way (lowest first, cards with no data still last). source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks; the filter can then use wrarch (that delta, e.g. wrarch>=2)", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, reverse: { type: "boolean" }, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
+      run: (a: { filter: string; scope?: string; sort?: SortKey; reverse?: boolean; limit?: number; source?: SearchSource }) => api.search(a.filter, a) },
     { name: "cubewarden_try_changes", description: "Effect of adding/removing cards on every rule, without saving", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.tryChanges(a) },
     { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },
     { name: "cubewarden_maybeboard", description: "Cards kept aside (CubeCobra's maybeboard): add or remove candidates, or list them with no arguments", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.maybeboard(a) },

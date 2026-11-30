@@ -142,6 +142,11 @@ describe("cubewarden CLI", () => {
     expect(r.out).toContain("Dawn Skirmisher (W, mv 2, WR Δ +5.0)");
     expect(r.out).toContain("Sky Spy (U, mv 2, WR Δ −1.2)");
   });
+  it("search --reverse sorts the other way: the lowest WR Δ first", async () => {
+    const dir = setup();
+    const names = JSON.parse((await cli(dir, "search", "t:creature", "--sort", "wr", "--reverse", "--all-cards", "--json")).out).cards.map((c: { name: string }) => c.name);
+    expect(names.indexOf("Sky Spy")).toBeLessThan(names.indexOf("Dawn Skirmisher"));
+  });
   it("search and explain in an archetype print each card's WR in the archetype's colours", async () => {
     const dir = setup();
     const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));

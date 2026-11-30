@@ -40,10 +40,38 @@ describe("referenceCounts", () => {
   });
 });
 
+describe("sortCards by a metric, either way", () => {
+  // WR Δ in points: negatives are the lowest values, whatever their size; no data is never a value.
+  const pool = () => [
+    card("p", { name: "Plus Three", wrDelta: 3 }), card("m", { name: "Minus Five", wrDelta: -5 }), card("z", { name: "Zero", wrDelta: 0 }),
+    card("n", { name: "No Data" }), card("s", { name: "Minus Half", wrDelta: -0.5 }), card("q", { name: "Plus Ten", wrDelta: 10 }),
+  ];
+  it("high to low by default: negatives after zero, the most negative last, no data at the very end", () => {
+    expect(sortCards(pool(), "wr").map((c) => c.id)).toEqual(["q", "p", "z", "s", "m", "n"]);
+  });
+  it("reversed, low to high: the most negative first, no data still at the end", () => {
+    expect(sortCards(pool(), "wr", { reverse: true }).map((c) => c.id)).toEqual(["m", "s", "z", "p", "q", "n"]);
+  });
+  it("reverses the keys that sort low to high by default (mana value, ATA) too", () => {
+    const cs = [card("a", { name: "A", mv: 1, ata: 2.5 }), card("b", { name: "B", mv: 4 }), card("c", { name: "C", mv: 2, ata: 7 })];
+    expect(sortCards(cs.slice(), "mv").map((c) => c.id)).toEqual(["a", "c", "b"]);
+    expect(sortCards(cs.slice(), "mv", { reverse: true }).map((c) => c.id)).toEqual(["b", "c", "a"]);
+    expect(sortCards(cs.slice(), "ata", { reverse: true }).map((c) => c.id)).toEqual(["c", "a", "b"]);
+  });
+  it("by name: reversed runs Z to A", () => {
+    expect(sortCards(pool(), "name", { reverse: true }).map((c) => c.name)).toEqual(["Zero", "Plus Three", "Plus Ten", "No Data", "Minus Half", "Minus Five"]);
+  });
+});
+
 describe("sortCards with a value getter", () => {
   it("sorts high to low by the getter, missing values last, then by name", () => {
     const cards = [card("c", { name: "Cee" }), card("a", { name: "Ay" }), card("b", { name: "Bee" }), card("d", { name: "Dee" })];
     const v: Record<string, number | null> = { a: 1, b: 2, c: 1, d: null };
     expect(sortCards(cards, (c) => v[c.id]).map((c) => c.id)).toEqual(["b", "a", "c", "d"]);
+  });
+  it("reversed: low to high, missing values still last, ties still by name", () => {
+    const cards = [card("c", { name: "Cee" }), card("a", { name: "Ay" }), card("b", { name: "Bee" }), card("d", { name: "Dee" })];
+    const v: Record<string, number | null> = { a: 1, b: 2, c: 1, d: null };
+    expect(sortCards(cards, (c) => v[c.id], { reverse: true }).map((c) => c.id)).toEqual(["a", "c", "b", "d"]);
   });
 });

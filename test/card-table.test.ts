@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archetypeWrRanks, ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, cardTableView, evaluate, parseFilter, WR_ARCHETYPE_LOW_GAMES, WR_LOW_GAMES, wrInArchetype, wrWarnings, wrWarningText } from "../src/index.ts";
+import { addCardsScope, archetypeWrRanks, ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, cardTableView, evaluate, parseFilter, WR_ARCHETYPE_LOW_GAMES, WR_LOW_GAMES, wrInArchetype, wrWarnings, wrWarningText } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
 // The page's card table for the selected rule or mechanic. The fixture's instants are W3 and U2; W3 alone is
@@ -120,5 +120,25 @@ describe("win-rate warnings", () => {
     expect(wrWarningText(card("A", { wrRaw: 0.6, games: 120 }))).toContain("provisional: fewer than 200 games in hand (120)");
     expect(wrWarningText(card("A", { wrRaw: 0.6, games: 5000 }), 95, "WB")).toContain("provisional: fewer than 200 games in hand in these colours (95 in WB decks)");
     expect(wrWarningText(card("A", { wrRaw: 0.6, games: 5000 }))).toBe("");
+  });
+});
+
+describe("where Add cards searches", () => {
+  const wu = { kind: "archetype", id: "wu" } as const, white = { kind: "color", color: "W" } as const;
+  it("from a scope's own page (the All cards tab, a rule or mechanic, Replace): that colour or archetype", () => {
+    expect(addCardsScope(wu, { here: true })).toEqual(wu);
+    expect(addCardsScope(white, { here: true })).toEqual(white);
+    expect(addCardsScope(cube, { here: true })).toEqual(cube);
+  });
+  it("from the top bar: the whole pool", () => {
+    expect(addCardsScope(wu, { here: false })).toEqual(cube);
+  });
+  it("in All colours or All archetypes, which have no pool of their own: the whole pool", () => {
+    expect(addCardsScope({ kind: "allColors" }, { here: true })).toEqual(cube);
+    expect(addCardsScope({ kind: "allArchetypes" }, { here: true })).toEqual(cube);
+  });
+  it("hands back a copy the search can change", () => {
+    const s = addCardsScope(wu, { here: true });
+    expect(s).not.toBe(wu);
   });
 });
