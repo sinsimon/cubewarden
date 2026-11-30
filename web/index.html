@@ -941,7 +941,7 @@ const TIP = {
   wrRaw: "Raw WR: 17Lands GIH win rate, games where the card was in hand",
   ata: "ATA: 17Lands average taken at, the mean pick number when the card was taken (1 = first pick of a pack); lower = picked earlier",
   wrArch: "WR in archetype: 17Lands GIH win rate in decks of this archetype's main colours (splash included), in points above those decks' own win rate, and the card's rank among this archetype's cards with a value",
-  members: "Mechanics are named filters. A card that matches at least one is a member of the archetype. Rules count them with member:<mechanic>, and the CSV can tag cards with them for CubeCobra. Pool: nonland cards in its colours plus colourless",
+  members: "Mechanics are named filters. A card that matches at least one is a member of the archetype. Rules count them with member:<mechanic>, and the CSV can tag cards with them for CubeCobra. Pool: nonland cards castable with its colours (colourless, in its colours, or hybrid it can pay: {B/R} counts in UR)",
   noData: "Cards with no WR Δ (no 17Lands data for their set). They are left out of the averages",
   creNon: "Creatures / every other card in this list",
   curve: "Mana curve of the nonland cards: dark = creatures, light = noncreature. Hover a bar for its count",
@@ -1601,7 +1601,7 @@ function renderHead() {
     acts = `<vaadin-button theme="small" data-act="new-rule">+ Shared rule</vaadin-button>`;
   } else if (sc.kind === "cube") { title = `<span class="tt">${esc(S.config.cube.name || "Whole cube")}</span>`; meta = "Every card in the cube"; acts = `<vaadin-button theme="small" data-act="new-rule">+ Rule</vaadin-button><vaadin-button theme="small" data-act="edit-cube">Cube settings</vaadin-button>`; }
   else if (sc.kind === "color") { title = `${scopeIcon(sc.color, "lg")}<span class="tt">${CNAME[sc.color] || sc.color}</span>`; meta = colorScopeDesc(sc.color); acts = ADD_BTN; }
-  else { const a = archOf(sc); title = `<span style="display:inline-flex">${colorPips(a.colors, "lg")}</span><span class="tt">${esc(archLabel(a))}</span>`; meta = `Nonland cards in ${a.colors.split("").join("/")} and colourless, <span title="${esc(TIP.members)}"><b>${sr.members.length}</b> members${scaledOn() ? ` (${sr.membersScaled} scaled)` : ""}</span>`; acts = `${ADD_BTN}<vaadin-button theme="small" data-act="edit-arch">Edit archetype</vaadin-button>`; }
+  else { const a = archOf(sc); title = `<span style="display:inline-flex">${colorPips(a.colors, "lg")}</span><span class="tt">${esc(archLabel(a))}</span>`; meta = `Nonland cards castable with ${a.colors.split("").join("/")} (hybrid included), <span title="${esc(TIP.members)}"><b>${sr.members.length}</b> members${scaledOn() ? ` (${sr.membersScaled} scaled)` : ""}</span>`; acts = `${ADD_BTN}<vaadin-button theme="small" data-act="edit-arch">Edit archetype</vaadin-button>`; }
   // The All cards tab gets its own Add cards, as a rule or mechanic does in its panel: it searches this scope.
   if (!U.sel && !isShared(sc)) acts = `<vaadin-button theme="small primary" data-act="add-here" title="Search cards outside the cube in ${esc(scopeName(sc))}">Add cards</vaadin-button>` + acts;
   $("#titleRow").innerHTML = `<h1>${title}</h1>${countsBadge(sc)}<span class="acts">${acts}</span>`;

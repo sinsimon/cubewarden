@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluate, evaluateMaybeboard, formatConstraint, leftOutText, PROVISIONAL_SHARE, parseFilter, ruleToText, validateFilter, type Rule } from "../src/index.ts";
+import { archetypePool, colorPool, evaluate, evaluateMaybeboard, formatConstraint, leftOutText, PROVISIONAL_SHARE, parseFilter, ruleToText, validateFilter, type Rule } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
 const cube = { kind: "cube" } as const;
@@ -151,6 +151,85 @@ describe("archetypes", () => {
     const cfg = config({ archetypes: [WU, { id: "ug", name: "", colors: "UG", mechanics: [] }],
       rules: [rule("any", { kind: "allArchetypes" }, "count() >= 1")] });
     expect(Object.keys(evaluate(cfg, ALL, BY_ID).allArchetypes.rules[0].byScope)).toEqual(["wu"]);
+  });
+});
+
+describe("archetype pools: cards castable with the archetype's colours", () => {
+  const PAIRS = ["WU", "WB", "WR", "WG", "UB", "UR", "UG", "BR", "BG", "RG"];
+  const archetypes = PAIRS.map((colors) => ({ id: colors.toLowerCase(), name: colors, colors, mechanics: [] }));
+  const cards = [
+    card("BRhyb", { name: "Stingerquill Voxmancer // Vicious Verse", colors: "BR", manaCost: "{B/R} // {B/R}", hybrid: true, mv: 1,
+      type: "Creature — Goblin Sorcerer // Sorcery" }),
+    card("BRgold", { colors: "BR", manaCost: "{1}{B}{R}", mv: 3 }),
+    card("RWhyb", { colors: "WR", manaCost: "{1}{R/W}", hybrid: true, mv: 2 }),
+    card("Rtwo", { name: "Magmablood Archaic", colors: "R", manaCost: "{2/R}{2/R}{2/R}", hybrid: true, mv: 6 }),
+    card("Wphy", { colors: "W", manaCost: "{1}{W/P}", mv: 2 }),
+    card("GUphy", { colors: "UG", manaCost: "{1}{G/U/P}", hybrid: true, mv: 2 }),
+    card("RWthenB", { colors: "WBR", manaCost: "{1}{R/W} // {1}{B}", hybrid: true, mv: 2, type: "Creature // Sorcery — Adventure" }),
+    card("Lluwen", { colors: "BG", manaCost: "{2}{B}{G} // {B/G}", mv: 4, type: "Legendary Creature — Elf Druid // Sorcery" }),
+    card("Unocost", { colors: "U", manaCost: "", mv: 0, type: "Sorcery" }),
+    card("Courier", { colors: "WUBRG", manaCost: "{4}", mv: 4, type: "Artifact Creature — Shapeshifter" }),
+    card("Devoid", { colors: "", manaCost: "{1}{R}", mv: 2 }),
+    card("Art", { colors: "", manaCost: "{2}", mv: 2, type: "Artifact" }),
+    card("Land", { colors: "", type: "Land", mv: 0, power: null, toughness: null }),
+  ];
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
+  const ids = cards.map((c) => c.id);
+  const report = (over = {}) => evaluate(config({ archetypes, ...over }), ids, byId);
+  /** The archetypes whose pool holds the card. */
+  const homes = (id: string, r = report()) => PAIRS.filter((p) => r.archetypes[p.toLowerCase()].cards.includes(id));
+
+  it("counts a {B/R} hybrid in every archetype with black or red, and in none without", () => {
+    expect(homes("BRhyb")).toEqual(["WB", "WR", "UB", "UR", "BR", "BG", "RG"]);
+    expect(archetypePool(cards, "UR").map((c) => c.id)).toContain("BRhyb");
+  });
+  it("reads a hybrid symbol in either order", () => {
+    expect(homes("RWhyb")).toEqual(["WU", "WB", "WR", "WG", "UR", "BR", "RG"]);
+  });
+  it("keeps a gold card with normal symbols in its own colours only", () => {
+    expect(homes("BRgold")).toEqual(["BR"]);
+  });
+  it("counts a twobrid card everywhere: {2/R} can always be paid with two generic mana", () => {
+    expect(homes("Rtwo")).toEqual(PAIRS);
+  });
+  it("treats a Phyrexian symbol as its colour, and a hybrid Phyrexian one as either colour", () => {
+    expect(homes("Wphy")).toEqual(["WU", "WB", "WR", "WG"]);
+    expect(homes("GUphy")).toEqual(["WU", "WG", "UB", "UR", "UG", "BG", "RG"]);
+  });
+  it("needs every face with a mana cost to be castable", () => {
+    expect(homes("RWthenB")).toEqual(["WB", "BR"]);
+    expect(homes("Lluwen")).toEqual(["BG"]);
+  });
+  it("keeps cards whose colours do not come from their cost on their colours", () => {
+    expect(homes("Unocost")).toEqual(["WU", "UB", "UR", "UG"]);
+    expect(homes("Courier")).toEqual([]);
+  });
+  it("keeps colourless nonland cards in every archetype and lands in none", () => {
+    expect(homes("Art")).toEqual(PAIRS);
+    expect(homes("Devoid")).toEqual(PAIRS);
+    expect(homes("Land")).toEqual([]);
+  });
+  it("counts a hybrid that joins an archetype as a member of its mechanics", () => {
+    const ur = { ...archetypes[5], mechanics: [{ id: "gob", name: "Goblins", filter: parseFilter("t:goblin") }] };
+    expect(evaluate(config({ archetypes: [ur] }), ids, byId).archetypes.ur.members).toEqual(["BRhyb"]);
+  });
+  it("leaves c=scope as the archetype's exact colours, so gold and hybrid slots stay in their own pair", () => {
+    const r = report({ rules: [
+      rule("gold", { kind: "allArchetypes" }, "count(c=scope -is:hybrid)"),
+      rule("hyb", { kind: "allArchetypes" }, "count(c=scope is:hybrid)"),
+    ] });
+    const counted = (id: string) => r.archetypes[id].rules.map((x) => [x.id, x.cards]);
+    expect(counted("ur")).toEqual([["gold", []], ["hyb", []]]);
+    expect(counted("br")).toEqual([["gold", ["BRgold"]], ["hyb", ["BRhyb"]]]);
+    expect(counted("wr")).toEqual([["gold", []], ["hyb", ["RWhyb"]]]);
+  });
+  it("leaves colour scopes as they are: a hybrid is in neither of its colours", () => {
+    const r = report();
+    expect(r.colors.B.cards).toEqual([]);
+    expect(r.colors.R.cards).toEqual(["Rtwo"]);
+    expect(r.colors.W.cards).toEqual(["Wphy"]);
+    expect(r.colors.C.cards.sort()).toEqual(["Art", "Devoid"]);
+    expect(colorPool(cards, "B")).toEqual([]);
   });
 });
 

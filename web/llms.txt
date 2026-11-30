@@ -116,6 +116,8 @@ terminal, use Changes → "Download project file" and "Open project file".
   A bucket is `near` when it is one card off: within 1 of a count target; for a percent target, moving one filtered
   card into or out of the bucket (the total unchanged) reaches the range. The rule is `near` when every miss is.
 - Scopes: `cube`, `color:W` … `color:G`, `color:C` (colourless nonland), `color:L` (lands), `archetype:<id>`, `allColors`, `allArchetypes`.
+  An archetype's cards are the nonland cards castable with its colours: colourless, in its colours, or hybrid with a
+  payable symbol (a `{B/R}` card counts in UR, a twobrid `{2/R}` one everywhere); `c=scope` still means exactly its colours.
 
 CubeCobra has no write API: changes go back as a changelist or a CSV the person uploads, and rules travel in a
 hidden line at the end of the cube's About text (`[cubewarden-v1]: cw:…`).

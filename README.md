@@ -27,7 +27,9 @@ count(spellmv<=2) >= 12                         spells castable for 2 or less (k
 An **archetype** is 2 to 5 colours, a name and **mechanics**: a mechanic is a filter (with AND, OR, groups and NOT)
 plus an optional target. Filters use CubeCobra and Scryfall syntax (`otag:`, `t:`, `o:`, `kw:`, `mv`, `c=`…), plus
 terms of their own: `spellmv` (every mana value a card can be cast for as a noncreature spell: adventure and omen
-sides, kicker, flashback and other recasts), `wr`, `elo`, `member:`.
+sides, kicker, flashback and other recasts), `wr`, `elo`, `member:`. An archetype draws from the nonland cards
+castable with its colours: colourless cards, cards in its colours and hybrid cards it can pay for (a `{B/R}` card
+counts in UR, a twobrid `{2/R}` card in every archetype).
 `cubewarden syntax` prints the whole syntax.
 
 Rules are **primary** (they must pass) or **secondary** (warnings). Counts in a colour or archetype can be read as if

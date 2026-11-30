@@ -3,7 +3,7 @@ import type { Card, Config, Constraint, Measure, Mechanic, Metric, Priority, Rul
 import { bucketLabel, gap, inBucket, inConstraint, share, shareStatus, statusOf, type Status } from "./constraint.ts";
 import { METRICS, RETIRED } from "./fields.ts";
 import { isLand, matches, metricSample, type MatchContext } from "./filter.ts";
-import { WUBRG } from "./colors.ts";
+import { castableWith, hasHybridSymbol, WUBRG } from "./colors.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
 
 /** One bucket of a curve rule: its count (scaled like counts) or share in %, and how it compares with its target. */
@@ -115,9 +115,20 @@ export function colorPool(cards: Card[], code: string): Card[] {
   return cards.filter((c) => c.colors === code && !isLand(c));
 }
 
-/** The cards an archetype draws from: nonland cards in its colours (a subset of them) and colourless nonland cards. */
+/**
+ * The cards an archetype draws from: nonland cards castable with its colours. That is every card in its colours (a
+ * subset of them), colourless ones included, plus a card with hybrid symbols whose every costed face can be paid with
+ * them: a {B/R} card belongs to UR and WB as well as BR, a twobrid {2/R} card to every archetype. Colour scopes
+ * (colorPool) keep reading the card's colours.
+ */
+export function inArchetype(card: Card, colors: string): boolean {
+  if (isLand(card)) return false;
+  if ([...card.colors].every((x) => colors.includes(x))) return true;
+  return hasHybridSymbol(card.manaCost) && castableWith(card.manaCost, colors);
+}
+
 export function archetypePool(cards: Card[], colors: string): Card[] {
-  return cards.filter((c) => !isLand(c) && [...c.colors].every((x) => colors.includes(x)));
+  return cards.filter((c) => inArchetype(c, colors));
 }
 
 export function scopeCards(scope: Scope, cards: Card[], config: Config): Card[] {
@@ -284,7 +295,7 @@ export function evaluate(config: Config, cubeIds: string[], cardsById: Record<st
 /**
  * The maybeboard read with the cube's rules: the config evaluated over the cards kept aside (known, not in the cube,
  * each once), never scaled. Each scope's cards are the maybeboard cards of its pool (a colour: its mono-coloured
- * nonland cards; an archetype: nonland cards in its colours plus colourless; L: lands), and each result's perCard
+ * nonland cards; an archetype: nonland cards castable with its colours, see archetypePool; L: lands), and each result's perCard
  * says what a card would do if it went into the cube: count for a mechanic, break an "every card" rule…
  */
 export function evaluateMaybeboard(config: Config, cubeIds: string[], maybeboard: string[] | undefined, cardsById: Record<string, Card>): Report {

@@ -46,4 +46,6 @@ Curves: a target per mana value for the cards matching the filter (curve() = eve
   (a % bucket: moving one filtered card into or out of it reaches its range)
 
 Scopes: cube · color:W U B R G · color:C (colourless nonland) · color:L (lands) · archetype:<id> · allColors · allArchetypes
+An archetype's cards are the nonland cards castable with its colours: colourless, in its colours, or hybrid with a
+payable symbol ({B/R} counts in UR, twobrid {2/R} everywhere); c=scope still means exactly its colours.
 `;

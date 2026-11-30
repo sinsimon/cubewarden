@@ -8,7 +8,8 @@
  *   Curve      = a target per mana value bucket ("2" = mana value 2, "1-3" = 1 to 3, "6+" = 6 and above) over the
  *                filtered cards. Buckets do not overlap and only the highest can be "+".
  *   Archetype  = 2 to 5 colours + name + mechanics; a mechanic is a filter with an optional constraint. It draws from
- *                nonland cards in its colours and colourless nonland cards.
+ *                nonland cards castable with its colours: cards in its colours, colourless cards, and hybrid cards
+ *                that can be paid with them ({B/R} in UR, twobrid {2/R} everywhere).
  */
 
 export type Color = "W" | "U" | "B" | "R" | "G";
