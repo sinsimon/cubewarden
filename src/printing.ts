@@ -131,6 +131,9 @@ export async function scryfallPrinting(c: Card, set: string, number?: string | n
   const body = await r.json() as ScryfallCard | { data?: ScryfallCard[] };
   const hit = num ? body as ScryfallCard : (body as { data?: ScryfallCard[] }).data?.[0];
   if (!hit?.set) throw new Error(`Scryfall has no ${what} printing of "${c.name}"`);
+  if (["token", "double_faced_token", "emblem", "art_series"].includes(hit.layout)) {
+    throw new Error(`${what} on Scryfall is ${hit.layout === "art_series" ? "an art card" : "a token"} ("${hit.name}"), not a printing of "${c.name}"`);
+  }
   const sameName = (n?: string) => !!n && (n.toLowerCase() === c.name.toLowerCase() || n.split(" // ")[0].toLowerCase() === c.name.split(" // ")[0].toLowerCase());
   const oracle = oracleIdOf(hit);
   if (oracle ? oracle !== c.id && !sameName(hit.name) : !sameName(hit.name)) {

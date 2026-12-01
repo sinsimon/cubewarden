@@ -231,6 +231,8 @@ describe("printings the card data lacks, from Scryfall", () => {
     "https://api.scryfall.com/cards/mar/87": [200, OTHER],
     "https://api.scryfall.com/cards/mar/9999": [404, NOT_FOUND],
     "https://api.scryfall.com/cards/mar/500": [503, { object: "error" }],
+    "https://api.scryfall.com/cards/amar/1": [200, { ...MAR_86, id: "art", oracle_id: "art-oracle", layout: "art_series", set: "amar", collector_number: "1",
+      name: "Aurelia, the Warleader // Aurelia, the Warleader" }],
   };
   function fakeScryfall() {
     const calls: string[] = [];
@@ -324,6 +326,7 @@ describe("printings the card data lacks, from Scryfall", () => {
     await expect(set("mar", "9999")).rejects.toThrow("Scryfall has no MAR 9999 printing (no card with that set and collector number)");
     await expect(set("mar", "87")).rejects.toThrow('MAR 87 on Scryfall is "Monica\'s Friend", not "Aurelia, the Warleader"');
     await expect(set("mar", "500")).rejects.toThrow(/Scryfall answered 503 looking up MAR 500/);
+    await expect(set("amar", "1")).rejects.toThrow('AMAR 1 on Scryfall is an art card ("Aurelia, the Warleader // Aurelia, the Warleader"), not a printing of "Aurelia, the Warleader"');
     await expect(set("dsk")).rejects.toThrow('Scryfall has no DSK printing of "Aurelia, the Warleader"');
     const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
     await expect(withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", "mar", "86"), { fetch: down })).rejects.toThrow(/Could not reach Scryfall to look up MAR 86/);
