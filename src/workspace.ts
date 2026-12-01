@@ -9,6 +9,7 @@ import { colorSet, WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Excluded, type Report, type Result, type SharedSummary } from "./evaluate.ts";
 import { changelist, diff, type Diff } from "./export.ts";
+import { aboutMarkdown, type AboutOptions } from "./about.ts";
 import { matches, metricOf, type MatchContext } from "./filter.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
 import {
@@ -104,6 +105,11 @@ export interface PrintingOptions {
 }
 /** Cube-wide settings. xValue: what each {X} in a mana cost counts in mana value (0 = the official rule). */
 export interface Settings { xValue: number }
+/** What the About for CubeCobra takes from the project: intro = the cube's description, first in the About;
+ *  starImage = the http(s) address of the archetype star image ("" = none yet). */
+export interface AboutSettings { intro: string; starImage: string }
+/** Parts of the About for CubeCobra, as the page's checkboxes. */
+export type AboutParts = Omit<AboutOptions, "cards" | "sets">;
 export interface PrintingSwitch { id: string; name: string; from: string; to: string }
 export interface Delta {
   size: { before: number; after: number };
@@ -495,6 +501,29 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       }
       notify();
       return api.settings();
+    },
+
+    /** The intro and star image address the About for CubeCobra uses. */
+    aboutSettings(): AboutSettings {
+      return { intro: project.config.cube.description ?? "", starImage: project.config.cube.starImage ?? "" };
+    },
+
+    /** Changes the About's intro (the cube's description) or star image address ("" removes it; http(s) only). */
+    setAboutSettings(input: Partial<AboutSettings>): AboutSettings {
+      const url = input.starImage?.trim();
+      if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error(`The star image needs an http(s) address, the only kind of image CubeCobra shows (got ${JSON.stringify(input.starImage)})`);
+      if (input.intro !== undefined) project.config.cube.description = String(input.intro).trim();
+      if (input.starImage !== undefined) {
+        if (url) project.config.cube.starImage = url;
+        else delete project.config.cube.starImage;
+      }
+      notify();
+      return api.aboutSettings();
+    },
+
+    /** The About text to paste into the cube on CubeCobra. Parts as the page's checkboxes; gold cards come from the cube. */
+    about(parts: AboutParts = {}): Promise<string> {
+      return aboutMarkdown(project.config, report(), { cubeId: project.cubeId ?? null, ...parts, cards: { ids: project.current, cardsById } });
     },
 
     onChange(f: (p: Project) => void) {

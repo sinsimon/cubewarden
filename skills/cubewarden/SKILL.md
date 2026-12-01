@@ -38,7 +38,8 @@ Every rule is the person's: never add one they did not ask for.
 ## Rules of conduct
 
 - Nothing is written to CubeCobra. To publish, give the person `cubewarden changes` (a changelist) or
-  `cubewarden export csv`, and `cubewarden about` (About text whose last line stores the rules).
+  `cubewarden export csv`, and `cubewarden about [--star] [--gold] [--no-footer]` (About text: intro, star image,
+  archetypes with their gold cards as card images, a cubewarden link, and a last line that stores the rules).
 - Win rates are a choice of the designer, not a quality score: do not suggest cuts by win rate unless a rule says so.
 - `wr` is the WR Δ in points above (+) or below (−) the average common or uncommon of the card's set
   (`avg(wr, member:any) in 1..3.5`, `wr>=1.5`); `wrraw` is the raw GIH WR in percent. Never write `wr` in percent.

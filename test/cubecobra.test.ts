@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  aboutMarkdown, changelist, cubeCobraListUrl, decodeRules, diff, encodeRules, evaluate, exportCsv, parseFilter, readCubeCobra,
-  type Card, type Config,
+  aboutMarkdown, cardImageRow, changelist, cubeCobraListUrl, decodeRules, diff, encodeRules, evaluate, exportCsv, goldCards, parseFilter, readCubeCobra,
+  STAR_PLACEHOLDER, type Card, type Config,
 } from "../src/index.ts";
-import { ALL, BY_ID, config, rule } from "./fixtures/cards.ts";
+import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
 const SAMPLE = JSON.parse(readFileSync(new URL("./fixtures/cubecobra-cube.json", import.meta.url), "utf8"));
 const byName = (cards: Record<string, Card>, name: string) => Object.values(cards).find((c) => c.name === name)!;
@@ -95,11 +95,61 @@ describe("About text for CubeCobra", () => {
     expect(line).toContain(`[see on CubeCobra](https://cubecobra.com/cube/list/sample?f=tag%3A%22WU%20Flyers%22)`);
     expect(line).toContain("[Scryfall](https://scryfall.com/search?q=");
   });
-  it("says it was made with cubewarden and ends with the hidden rules line", async () => {
-    const md = await aboutMarkdown(CFG, report);
-    expect(md).toContain("[cubewarden](https://github.com/sinsimon/cubewarden)");
-    expect(md.trimEnd().split("\n").at(-1)).toMatch(/^\[cubewarden-v1\]: cw:/);
+  it("ends with a link to cubewarden, then the hidden rules line after a blank line", async () => {
+    const lines = (await aboutMarkdown(CFG, report)).trimEnd().split("\n");
+    expect(lines.at(-3)).toBe("Made with [cubewarden](https://cubewarden.vercel.app)");
+    expect(lines.at(-2)).toBe("");
+    expect(lines.at(-1)).toMatch(/^\[cubewarden-v1\]: cw:/);
     expect(await aboutMarkdown(CFG, report, { saveRules: false })).not.toContain("cubewarden-v1");
+  });
+  it("leaves the link out on request", async () => {
+    const md = await aboutMarkdown(CFG, report, { footer: false, saveRules: false });
+    expect(md).not.toContain("cubewarden");
+    expect(md.trimEnd().split("\n").at(-1)).toBe("- Flyers");
+  });
+});
+
+describe("the star and the gold cards in the About", () => {
+  // Hand-made: two more gold WU cards (one cheaper than WU1, one outside the cube), a three-colour card, a WU land.
+  const extra: Record<string, Card> = {
+    WU3: card("WU3", { name: "Cheap Gold", colors: "WU", manaCost: "{W}{U}", mv: 2, scryfallId: "0000-aaaa" }),
+    WU4: card("WU4", { name: "Not In Cube", colors: "WU", manaCost: "{W}{U}", mv: 2 }),
+    WUB: card("WUB", { name: "Esper Thing", colors: "WUB", manaCost: "{W}{U}{B}", mv: 3 }),
+    WUL: card("WUL", { name: "Azorius Land", colors: "", type: "Land", mv: 0 }),
+  };
+  const cardsById = { ...BY_ID, ...extra };
+  const ids = [...ALL, "WU3", "WUB", "WUL"];
+  const report = evaluate(CFG, ids, cardsById);
+
+  it("takes the cube's cards whose colours are exactly the archetype's: gold, then hybrid, cheapest first", () => {
+    const g = goldCards("WU", ids, cardsById);
+    expect(g.gold.map((c) => c.id)).toEqual(["WU3", "WU1"]);
+    expect(g.hybrid.map((c) => c.id)).toEqual(["WU2"]);
+    expect(goldCards("UW", ids, cardsById).gold.map((c) => c.id)).toEqual(["WU3", "WU1"]);
+    expect(goldCards("BR", ids, cardsById)).toEqual({ gold: [], hybrid: [] });
+  });
+
+  it("writes them as one row of CubeCobra card images, by Scryfall id when known", () => {
+    expect(cardImageRow([extra.WU3, BY_ID.WU1])).toBe("<<[[!Cheap Gold|0000-aaaa]][[!WU1]]>>");
+    expect(cardImageRow([])).toBe("");
+  });
+
+  it("puts each archetype's gold and hybrid rows under its description and mechanics", async () => {
+    const md = await aboutMarkdown(CFG, report, { gold: true, cards: { ids, cardsById }, saveRules: false });
+    expect(md).toContain("### Azorius Flyers {W}{U}\n\nFly over.\n\n- Flyers\n\n**Gold cards**\n\n<<[[!Cheap Gold|0000-aaaa]][[!WU1]]>>\n\n**Hybrid cards**\n\n<<[[!WU2]]>>\n");
+    expect(await aboutMarkdown(CFG, report, { saveRules: false })).not.toContain("[[!");
+  });
+
+  it("shows the star image from its address right after the intro", async () => {
+    const cfg = { ...CFG, cube: { ...CFG.cube, starImage: "https://i.imgur.com/star.png" } };
+    const md = await aboutMarkdown(cfg, report, { star: true, saveRules: false });
+    expect(md).toContain("# Test cube\n\nA test.\n\n![Archetype star](https://i.imgur.com/star.png)\n\n## Archetypes");
+  });
+
+  it("says where the image goes while the star has no address yet", async () => {
+    const md = await aboutMarkdown(CFG, report, { star: true, saveRules: false });
+    expect(md).toContain("A test.\n\n" + STAR_PLACEHOLDER + "\n\n## Archetypes");
+    expect(STAR_PLACEHOLDER).toMatch(/image address/);
   });
 });
 

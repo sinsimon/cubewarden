@@ -54,6 +54,26 @@ export function fitLines(text: string, width: number, measure: (s: string) => nu
   return out;
 }
 
+/** Guild, shard and wedge names: the star's colours already say them, so a long name can drop one. */
+const COLOR_GROUP_NAMES = new Set(["azorius", "dimir", "rakdos", "gruul", "selesnya", "orzhov", "izzet", "golgari", "boros", "simic",
+  "bant", "esper", "grixis", "jund", "naya", "abzan", "jeskai", "sultai", "mardu", "temur"]);
+
+/** The name without a leading guild, shard or wedge word ("Golgari Graveyard Value" → "Graveyard Value"), when words remain. */
+export function compactName(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return words.length > 1 && COLOR_GROUP_NAMES.has(words[0].toLowerCase()) ? words.slice(1).join(" ") : words.join(" ");
+}
+
+/** True when fitLines kept every word of the text (nothing cut with an ellipsis). */
+const whole = (lines: string[], text: string) => lines.join(" ") === text.trim().split(/\s+/).filter(Boolean).join(" ");
+
+/** A name in up to maxLines lines of width: whole if it fits, else its compact form, cut with an ellipsis if need be. */
+export function fitName(name: string, width: number, measure: (s: string) => number, maxLines: number): string[] {
+  const full = fitLines(name, width, measure, maxLines);
+  const short = compactName(name);
+  return whole(full, name) || short === name.trim() ? full : fitLines(short, width, measure, maxLines);
+}
+
 /**
  * The names of the archetypes on one enemy pair, placed along their diagonal, or null for anything else (allied
  * pairs, one colour, three or more). names: the named archetypes on that pair, in the order their badges are drawn.
@@ -81,14 +101,18 @@ export function enemyLabel(colors: string, names: string[], g: StarGeometry, mea
   const r = (angle * Math.PI) / 180, side = (-Math.sin(r) * (x1 - x0) + Math.cos(r) * (y1 - y0)) > 0 ? 1 : -1;
 
   const slot = (n: number) => ({ from: start(n), width: Math.max(0, end - start(n)) });
-  let s = slot(1), texts: string[];
+  let s = slot(1), texts: string[] = [];
   if (names.length === 1) {
-    texts = fitLines(names[0], s.width, measure, 1);
-    if (texts[0] !== names[0].trim()) { s = slot(2); texts = fitLines(names[0], s.width, measure, 2); }
+    // The whole name on one line, then on two, then the compact name on one and on two; else the last, cut.
+    const short = compactName(names[0]);
+    for (const [text, n] of [[names[0], 1], [names[0], 2], [short, 1], [short, 2]] as const) {
+      texts = fitLines(text, slot(n).width, measure, n);
+      if (whole(texts, text)) break;
+    }
     s = slot(texts.length);
   } else {
     s = slot(names.length);
-    texts = names.map((n) => fitLines(n, s.width, measure, 1)[0] ?? "");
+    texts = names.map((n) => fitName(n, s.width, measure, 1)[0] ?? "");
   }
   const mid = s.from + s.width / 2, n = texts.length;
   return {

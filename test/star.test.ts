@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chordBadgeT, enemyLabel, fitLines } from "../src/index.ts";
+import { chordBadgeT, compactName, enemyLabel, fitLines, fitName } from "../src/index.ts";
 
 // The Overview's star: centre (410, 316), colours on a circle of radius 186, colour circles r=31, badges r=17.
 // Worked by hand: W (410, 130), U (586.896, 258.523), B (519.327, 466.477), R (300.673, 466.477), G (233.104, 258.523).
@@ -80,5 +80,29 @@ describe("fitting a name into a width", () => {
   });
   it("cuts a single word too long for the line", () => {
     expect(fitLines("Supercalifragilistic Deck", 60, chars, 2)).toEqual(["Supercali…"]);
+  });
+});
+
+describe("archetype names on the star without the guild word", () => {
+  it("drops a leading guild, shard or wedge name only when other words remain", () => {
+    expect(compactName("Golgari Graveyard Value")).toBe("Graveyard Value");
+    expect(compactName("Boros Go Wide Aggro")).toBe("Go Wide Aggro");
+    expect(compactName("Jeskai Tempo")).toBe("Tempo");
+    expect(compactName("Simic")).toBe("Simic");
+    expect(compactName("Spells Izzet")).toBe("Spells Izzet");
+    expect(compactName("  Dimir   Control ")).toBe("Control");
+  });
+  it("keeps the whole name when it fits in the lines, else the compact name, else cuts the compact one", () => {
+    expect(fitName("Simic Ramp", 92, chars, 1)).toEqual(["Simic Ramp"]);
+    expect(fitName("Orzhov Tokens & Lifegain", 92, chars, 2)).toEqual(["Orzhov Tokens &", "Lifegain"]);
+    // 23 characters do not fit one line of 92 (15 characters): the guild word goes before the name is cut.
+    expect(fitName("Golgari Graveyard Value", 92, chars, 1)).toEqual(["Graveyard Value"]);
+    expect(fitName("Golgari Graveyard Value", 60, chars, 2)).toEqual(["Graveyard", "Value"]);
+    expect(fitName("Golgari Graveyard Value Engine", 50, chars, 1)).toEqual(["Graveya…"]);
+  });
+  it("writes an enemy pair's name in its compact form when the whole one would be cut", () => {
+    // U–G stretch is 92.137 wide on one line; two lines leave 81.09: "Golgari Graveyard Value" fits neither whole.
+    expect(enemyLabel("UG", ["Golgari Graveyard Value"], STAR, chars)!.lines.map((l) => l.text)).toEqual(["Graveyard Value"]);
+    expect(enemyLabel("UG", ["Orzhov Tokens & Lifegain"], STAR, chars)!.lines.map((l) => l.text)).toEqual(["Orzhov Tokens", "& Lifegain"]);
   });
 });

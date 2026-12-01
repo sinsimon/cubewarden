@@ -16,10 +16,10 @@ export {
   type CubeCobraCube, type CubeCobraJson,
 } from "./cubecobra.ts";
 export { changelist, diff, exportCsv, mechanicTags, type Diff } from "./export.ts";
-export { aboutMarkdown, REPO_URL, type AboutOptions } from "./about.ts";
+export { aboutMarkdown, cardImageRow, goldCards, REPO_URL, SITE_URL, STAR_PLACEHOLDER, type AboutOptions } from "./about.ts";
 export {
   createWorkspace, cubeAllows, scopeToText, sortCards, summarizeCard, SEARCH_SOURCES, SORT_KEYS, type SearchSource,
-  type ArchetypeInput, type ArchetypeLine, type CardSummary, type Changes, type PrintingOptions, type PrintingSwitch, type CheckResult, type Delta, type Explanation, type Finding, type MechanicInput, type Project, type RuleInput, type RuleLine, type SortKey, type Workspace,
+  type AboutParts, type AboutSettings, type ArchetypeInput, type ArchetypeLine, type CardSummary, type Changes, type PrintingOptions, type PrintingSwitch, type CheckResult, type Delta, type Explanation, type Finding, type MechanicInput, type Project, type RuleInput, type RuleLine, type SortKey, type Workspace,
 } from "./workspace.ts";
 export {
   allowedPrinting, allowedSets, basePrinting, choosePrinting, findPrinting, parsePrintingRef, printingChanges, printingIssues, printingLabel,
@@ -27,7 +27,7 @@ export {
 } from "./printing.ts";
 export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./references.ts";
 export { SYNTAX_HELP } from "./syntax-help.ts";
-export { chordBadgeT, enemyLabel, fitLines, type ChordLabel, type StarGeometry } from "./star.ts";
+export { chordBadgeT, compactName, enemyLabel, fitLines, fitName, type ChordLabel, type StarGeometry } from "./star.ts";
 export { addCardsScope, cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
 export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, WR_WARNING_LABEL, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
 export { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrInArchetype, type ArchetypeWr, type RankedArchetypeWr } from "./archetype-wr.ts";

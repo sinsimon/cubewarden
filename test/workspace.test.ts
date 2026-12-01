@@ -438,3 +438,27 @@ describe("listeners", () => {
 });
 
 void CARDS;
+
+describe("About text for CubeCobra", () => {
+  it("keeps the intro (the cube's description) and the star image address in the project", () => {
+    const w = ws();
+    expect(w.aboutSettings()).toEqual({ intro: "", starImage: "" });
+    expect(w.setAboutSettings({ intro: "  A cube for four.  ", starImage: "https://i.imgur.com/star.png" })).toEqual({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
+    expect(w.project.config.cube).toMatchObject({ description: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
+    w.setAboutSettings({ starImage: "" });
+    expect(w.project.config.cube.starImage).toBeUndefined();
+    expect(w.aboutSettings().intro).toBe("A cube for four.");
+  });
+  it("takes only an http(s) address for the star image, the only kind CubeCobra shows", () => {
+    for (const bad of ["data:image/png;base64,AAAA", "star.png", "javascript:alert(1)"]) expect(() => ws().setAboutSettings({ starImage: bad })).toThrow(/http/);
+  });
+  it("writes the About with the intro first, the star, the archetypes' gold cards and the cubewarden link", async () => {
+    const w = ws();
+    w.setAboutSettings({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
+    const md = await w.about({ star: true, gold: true, saveRules: false });
+    expect(md).toContain("# Test cube\n\nA cube for four.\n\n![Archetype star](https://i.imgur.com/star.png)\n\n## Archetypes\n\n### Azorius Flyers {W}{U}\n\n- Flyers\n\n**Gold cards**\n\n<<[[!WU1]]>>\n");
+    expect(md.trimEnd().split("\n").at(-1)).toBe("Made with [cubewarden](https://cubewarden.vercel.app)");
+    expect(await w.about({ footer: false, saveRules: false })).not.toContain("Made with");
+    expect((await w.about()).trimEnd().split("\n").at(-1)).toMatch(/^\[cubewarden-v1\]: cw:/);
+  });
+});

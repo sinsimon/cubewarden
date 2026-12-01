@@ -7,7 +7,6 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { Card } from "./model.ts";
-import { aboutMarkdown } from "./about.ts";
 import { archetypeWrText } from "./archetype-wr.ts";
 import { fetchCubeCobra } from "./cubecobra.ts";
 import { exportCsv, mechanicTags } from "./export.ts";
@@ -51,7 +50,11 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   archetype rm <id>             delete an archetype with its mechanics and the rules scoped to it
   changes                       adds and removes against the imported list
   maybeboard [--add <card>] [--remove <card>]  cards kept aside (CubeCobra's maybeboard); lists them without flags
-  about [--numbers] [--cube-id <id>]  About text for CubeCobra, ending with the hidden rules line
+  about [--numbers] [--star] [--gold] [--no-footer] [--cube-id <id>]
+                                About text for CubeCobra: intro (the cube's description), --star the archetype
+                                star image (config.cube.starImage, an https address), archetypes, --gold each
+                                archetype's gold and hybrid cards as card images, "Made with cubewarden" (unless
+                                --no-footer), then the hidden rules line
   export csv                    the whole list as a CSV for CubeCobra, with mechanic tags
   import <CubeCobra id> [--force]  start a project from a public CubeCobra cube (read only); --force replaces
                                 an existing project in this folder
@@ -62,7 +65,7 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
 `;
 
 interface Args { _: string[]; flags: Record<string, string[]>; bool: Set<string> }
-const BOOL = new Set(["json", "numbers", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse"]);
+const BOOL = new Set(["json", "numbers", "star", "gold", "no-footer", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse"]);
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {}, bool: new Set() };
   for (let i = 0; i < argv.length; i++) {
@@ -236,7 +239,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
       }
       case "about": {
         const w = await load();
-        io.write(await aboutMarkdown(w.project.config, w.report(), { numbers: args.bool.has("numbers"), cubeId: flag("cube-id") || w.project.cubeId }));
+        io.write(await w.about({ numbers: args.bool.has("numbers"), star: args.bool.has("star"), gold: args.bool.has("gold"), footer: !args.bool.has("no-footer"),
+          cubeId: flag("cube-id") || w.project.cubeId }));
         return 0;
       }
       case "export": {

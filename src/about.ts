@@ -1,13 +1,25 @@
-/** The About text to paste into a CubeCobra cube: descriptions, archetypes, optional current numbers, and the saved rules. */
-import type { Config, Mechanic, Rule } from "./model.ts";
+/**
+ * The About text to paste into a CubeCobra cube: the intro (the cube's description), the archetype star as an image,
+ * colours, archetypes with their gold cards as card images, optional current numbers, and the saved rules.
+ *
+ * CubeCobra's markdown (packages/client/src/components/Markdown.tsx and src/markdown/ in dekkerglen/CubeCobra) shows
+ * an image only from an absolute http(s) address on another site (no data: URIs, no inline SVG or HTML), and has its
+ * own card syntax: [[!Name|scryfall id]] is a card image, and <<…>> on one line lays card images out in a row.
+ */
+import type { Card, Config, Mechanic, Rule } from "./model.ts";
 import type { Report, Result } from "./evaluate.ts";
-import { WUBRG } from "./colors.ts";
+import { colorSet, WUBRG } from "./colors.ts";
 import { formatConstraint } from "./constraint.ts";
 import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
 import { toScryfall, type ScryfallScope } from "./scryfall.ts";
 
 export const REPO_URL = "https://github.com/sinsimon/cubewarden";
+/** The hosted page, linked from the About's last line. */
+export const SITE_URL = "https://cubewarden.vercel.app";
+/** Stands in for the star image until the cube has its address: CubeCobra shows only images from an http(s) address. */
+export const STAR_PLACEHOLDER = "*Archetype star: download the image from cubewarden, upload it where it gets an https address, and paste that image address into cubewarden.*";
+export const FOOTER = `Made with [cubewarden](${SITE_URL})`;
 const COLOR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colourless", L: "Lands" };
 
 export interface AboutOptions {
@@ -26,6 +38,44 @@ export interface AboutOptions {
   cubeId?: string | null;
   /** Allowed sets, added to Scryfall links. */
   sets?: string[];
+  /** The archetype star as an image (config.cube.starImage), or a line saying where it goes while it has no address. */
+  star?: boolean;
+  /** Each archetype's gold and hybrid cards as card images; needs cards. */
+  gold?: boolean;
+  /** The cube's cards, for the gold cards. */
+  cards?: { ids: string[]; cardsById: Record<string, Card> };
+  /** End with "Made with cubewarden" (default true). */
+  footer?: boolean;
+}
+
+/**
+ * The cube's cards whose colours are exactly these (any spelling), as the rules count them: gold = c=scope -is:hybrid,
+ * hybrid = c=scope is:hybrid. Colourless lands never qualify. Cheapest first, then by name.
+ */
+export function goldCards(colors: string, ids: string[], cardsById: Record<string, Card>): { gold: Card[]; hybrid: Card[] } {
+  const want = colorSet(colors);
+  const cards = [...new Set(ids)].map((id) => cardsById[id]).filter((c): c is Card => !!c && c.colors !== "" && colorSet(c.colors) === want)
+    .sort((a, b) => a.mv - b.mv || a.name.localeCompare(b.name));
+  return { gold: cards.filter((c) => !c.hybrid), hybrid: cards.filter((c) => c.hybrid) };
+}
+
+/** Cards as one CubeCobra row of card images: <<[[!Name|scryfall id]]…>>, by name when the id is unknown. */
+export function cardImageRow(cards: Card[]): string {
+  if (!cards.length) return "";
+  return "<<" + cards.map((c) => `[[!${c.name.replace(/[[\]|]/g, "")}${c.scryfallId ? "|" + c.scryfallId : ""}]]`).join("") + ">>";
+}
+
+/** The star image line: the image from its address, or the placeholder. */
+export function starImageLine(url: string | null | undefined): string {
+  return url && /^https?:\/\//i.test(url.trim()) ? `![Archetype star](${mdUrl(url.trim())})` : STAR_PLACEHOLDER;
+}
+
+/** The gold and hybrid rows under an archetype, each with its label, or nothing. */
+export function goldLines(colors: string, ids: string[], cardsById: Record<string, Card>): string[] {
+  const g = goldCards(colors, ids, cardsById), out: string[] = [];
+  if (g.gold.length) out.push("**Gold cards**", "", cardImageRow(g.gold), "");
+  if (g.hybrid.length) out.push("**Hybrid cards**", "", cardImageRow(g.hybrid), "");
+  return out;
 }
 
 const mana = (colors: string) => [...colors].map((c) => `{${c}}`).join("");
@@ -63,9 +113,10 @@ function scopeLabel(r: Rule, config: Config): string {
 }
 
 export async function aboutMarkdown(config: Config, report: Report, opts: AboutOptions = {}): Promise<string> {
-  const o: AboutOptions = { cube: true, colors: true, archetypes: true, mechanics: true, numbers: false, rules: false, saveRules: true, ...opts };
+  const o: AboutOptions = { cube: true, colors: true, archetypes: true, mechanics: true, numbers: false, rules: false, saveRules: true, footer: true, ...opts };
   const out: string[] = [`# ${config.cube.name || "My cube"}`, ""];
   if (o.cube && config.cube.description?.trim()) out.push(config.cube.description.trim(), "");
+  if (o.star) out.push(starImageLine(config.cube.starImage), "");
   if (o.colors) {
     const cols = config.colors.filter((c) => c.description?.trim() || (o.numbers && c.mechanics?.length));
     if (cols.length) {
@@ -94,6 +145,7 @@ export async function aboutMarkdown(config: Config, report: Report, opts: AboutO
           const mech = a.mechanics.filter((m) => m.priority !== "secondary");
           if (mech.length) out.push(...mech.map((m) => `- ${m.name}`), "");
         }
+        if (o.gold && o.cards) out.push(...goldLines(a.colors, o.cards.ids, o.cards.cardsById));
       }
     }
   }
@@ -105,7 +157,7 @@ export async function aboutMarkdown(config: Config, report: Report, opts: AboutO
       out.push("");
     }
   }
-  out.push("", `*Rules checked with [cubewarden](${REPO_URL}).*`);
+  if (o.footer) out.push("", FOOTER);
   if (o.saveRules) out.push("", await encodeRules(config, { hidden: true }));
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
 }

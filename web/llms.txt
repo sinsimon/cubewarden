@@ -42,6 +42,13 @@ The page exposes `window.cubewarden`, the same operations as the command line:
 - `cubewarden.settings()`, `cubewarden.setSettings({ xValue })`: cube-wide settings, saved in the project.
   `xValue` ("X counts as", Cube settings on the page) is what each `{X}` in a mana cost counts in mana value, a whole
   number; 0, the default, is the official rule. `setSettings({ xValue: 2 })` makes `{X}{G}{G}` a 4.
+- `cubewarden.aboutSettings()`, `cubewarden.setAboutSettings({ intro, starImage })`: the About for CubeCobra's intro
+  (the cube's description, markdown, first in the About; `""` clears it) and the https address of the uploaded star
+  image (`""` removes it; CubeCobra shows no other kind of image). `await cubewarden.about({ cube, star, colors,
+  archetypes, mechanics, gold, numbers, rules, footer, saveRules })` returns the About text to paste into the cube,
+  each part defaulting to the page's checkboxes: `star` the archetype star image (a placeholder line until it has an
+  address), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
+  `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.
 - `cubewarden.syntax()`: the filter and rule syntax. `cubewarden.help()`: this list.
 
 Where the browser supports WebMCP (`document.modelContext`), the same operations are registered as tools named
@@ -49,10 +56,11 @@ Where the browser supports WebMCP (`document.modelContext`), the same operations
 `cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_archetypes`,
 `cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_changes`,
 `cubewarden_maybeboard`, `cubewarden_printings`, `cubewarden_set_printing`, `cubewarden_printing_issues`,
-`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_syntax`.
+`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_about`,
+`cubewarden_about_settings`, `cubewarden_set_about_settings`, `cubewarden_syntax`.
 
 Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule`, `setArchetype`,
-`removeArchetype` or `setSettings`: they change the cube they are working on.
+`removeArchetype`, `setSettings` or `setAboutSettings`: they change the cube they are working on.
 
 ## For agents in a terminal
 
