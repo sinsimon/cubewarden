@@ -221,9 +221,9 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   settings() / setSettings({xValue})   cube-wide settings; xValue = "X counts as": what each {X} in a mana cost
                                   counts in mana value (mv, spellmv, curves, avg, sorting), a whole number, 0 = the
                                   official rule (e.g. setSettings({xValue: 2}): {X}{G}{G} is 4)
-  about({intro, star, gold, footer, colors, archetypes, mechanics, numbers, rules, saveRules})   (a Promise) the About
+  about({cube, star, gold, footer, colors, archetypes, mechanics, numbers, rules, saveRules})   (a Promise) the About
                                   text to paste into the cube on CubeCobra, from the page's checkboxes unless given:
-                                  intro first (cube: false leaves it out), star: the archetype star image, gold: each
+                                  cube: the intro first, star: the archetype star image, gold: each
                                   archetype's gold and hybrid cards as CubeCobra card images ([[!Name|id]] in <<…>>),
                                   footer: last line "Made with cubewarden" (default true), saveRules: the hidden line
   aboutSettings() / setAboutSettings({intro, starImage})   the About's intro (the cube's description, plain

@@ -52,7 +52,8 @@ The workbench keeps your work in the browser. Changes → "Download project file
 
 ### Saving rules inside CubeCobra
 
-CubeCobra has no write API. Overview → "About for CubeCobra" builds the text to paste into your cube's overview:
+CubeCobra has no write API. Overview → "About for CubeCobra" builds the text to paste into your cube on CubeCobra (its About,
+Edit Primer, first tab, which the overview also shows):
 an optional intro, the archetype star as an image (download the PNG, upload it anywhere that gives an https address,
 and paste the address: CubeCobra shows no other kind of image), each archetype's name and description, its gold and
 hybrid cards as CubeCobra card images (`[[!Name|id]]`, nothing to upload), and a "Made with cubewarden" link, each
