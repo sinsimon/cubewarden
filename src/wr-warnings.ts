@@ -21,6 +21,9 @@ export const ATA_EARLY_FLAG = -4;
 
 export type WrWarning = "lowData" | "pickLate" | "pickEarly";
 
+/** Each warning in a few words, as averages list the cards they leave out ("2 low data, 1 picked late"). */
+export const WR_WARNING_LABEL: Record<WrWarning, string> = { lowData: "low data", pickLate: "picked late", pickEarly: "picked early" };
+
 /** The warnings of a card's win rate; `games` = the games the shown value rests on (default: the card's GIH games). */
 export function wrWarnings(card: Card, games: number | null | undefined = card.games): WrWarning[] {
   const r = card.ataResidual;

@@ -5,7 +5,7 @@ export { colorSet, WUBRG } from "./colors.ts";
 export { FIELD, FIELDS, METRICS, pct } from "./fields.ts";
 export { FilterError, isCreature, isLand, matches, metricOf, validateFilter, type MatchContext } from "./filter.ts";
 export { bucketLabel, formatConstraint, gap, inBucket, inConstraint, statusOf, type Status } from "./constraint.ts";
-export { archetypePool, colorPool, evaluate, leftOutText, PROVISIONAL_SHARE, evaluateMaybeboard, scopeCards, worst, type ArchetypeReport, type CurveBucketResult, type EvaluateOptions, type ScopeReport, type SharedSummary, type Report, type Result, type ScopeStatus } from "./evaluate.ts";
+export { archetypePool, averageOf, colorPool, evaluate, leftOutReasons, leftOutText, PROVISIONAL_SHARE, type Excluded, evaluateMaybeboard, scopeCards, worst, type ArchetypeReport, type CurveBucketResult, type EvaluateOptions, type ScopeReport, type SharedSummary, type Report, type Result, type ScopeStatus } from "./evaluate.ts";
 export { describeFilter } from "./describe.ts";
 export { isLinkedRule, linkedRule, linkedRules, mechanicOfRule, mechanicTarget, removeMechanic, saveMechanic, type MechanicTarget } from "./mechanic-target.ts";
 export { spellCosts, spellMvMatches, type SpellCost } from "./spell-costs.ts";
@@ -29,5 +29,5 @@ export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./re
 export { SYNTAX_HELP } from "./syntax-help.ts";
 export { chordBadgeT, enemyLabel, fitLines, type ChordLabel, type StarGeometry } from "./star.ts";
 export { addCardsScope, cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
-export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
+export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, WR_WARNING_LABEL, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
 export { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrInArchetype, type ArchetypeWr, type RankedArchetypeWr } from "./archetype-wr.ts";

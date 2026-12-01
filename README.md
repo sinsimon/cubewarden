@@ -105,7 +105,7 @@ results, plus `wrArchetype` in an archetype. Rules use it as `wrarch`, in points
 `avg(wrarch, member:any) in 2..3.5` (an archetype or "each archetype" rule). Outside an archetype no card has a value,
 so an average there reads "no data" and `wrarch>=2` matches nothing. Averages and `every` rules leave out values on
 fewer than 200 games in hand (they are provisional) the same way they leave out cards with no value, and say how many:
-"+2.3 (41 cards; 16 left out: 12 low data, 4 no data)". When the cards left out are a quarter or more of the cards the
+"+2.3 (41 cards; 16 left out: 12 low data, 4 no data)"; averages also leave out cards picked far from their WR (below). When the cards left out are a quarter or more of the cards the
 rule is over, the result is marked provisional (⚠). Filters and the column still show those values, marked.
 
 **ATA** (`ata`, a card table column off by default) is 17Lands' average taken at: the mean pick number, 1 to 14 within
@@ -117,6 +117,9 @@ points away from what its ATA predicts (per set, a straight line of GIH WR on AT
 picks; the gap is `ataResidual`). 4+ points above, for a card taken after pick 3: picked later than its WR suggests, so
 its WR may be inflated (only drafters in its lane take it); a first-to-third pick cannot be picked earlier and is never
 flagged so. 4+ points below: picked earlier than its WR suggests (taken on hype, played in decks that don't use it).
+Averages over a win rate (`avg(wr …)`, `avg(wrraw …)`, `avg(wrarch …)`, and the page's "avg WR Δ") leave out every card
+whose value carries a ⚠, like cards with no data, and say how many and why: "+1.9 (38 cards; 6 left out: 3 low data,
+2 picked late, 1 no data)"; counts, filters and `every` rules still see those cards.
 
 `cubewarden data build` takes the pool from the sets your cube's "every card" rule allows (or `--pool "<Scryfall
 query>"`). Win rates are optional: `--winrates <file>` reads precomputed win rates, `--winrates 17lands` reads 17Lands'

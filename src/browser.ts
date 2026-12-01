@@ -11,7 +11,7 @@ import { colorSet } from "./colors.ts";
 import { bucketLabel, formatConstraint, gap, inConstraint, statusOf } from "./constraint.ts";
 import { cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, readCubeCobra } from "./cubecobra.ts";
 import { describeFilter } from "./describe.ts";
-import { archetypePool, evaluate, evaluateMaybeboard, leftOutText, PROVISIONAL_SHARE, scopeCards } from "./evaluate.ts";
+import { archetypePool, averageOf, evaluate, evaluateMaybeboard, leftOutReasons, leftOutText, PROVISIONAL_SHARE, scopeCards } from "./evaluate.ts";
 import { changelist, diff, exportCsv, mechanicTags } from "./export.ts";
 import { FIELD, FIELDS, METRICS, pct } from "./fields.ts";
 import { applyXValue, configXValue, withManaValue } from "./mana-value.ts";
@@ -28,7 +28,7 @@ import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, enemyLabel } from "./star.ts";
 import { addCardsScope, cardTableView } from "./card-table.ts";
 import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES } from "./archetype-wr.ts";
-import { wrWarnings, wrWarningText } from "./wr-warnings.ts";
+import { WR_WARNING_LABEL, wrWarnings, wrWarningText } from "./wr-warnings.ts";
 import { createWorkspace, cubeAllows, sortCards, type Project, type SearchSource, type SortKey } from "./workspace.ts";
 import { loadHosted, resolveNames } from "./hosted.ts";
 
@@ -95,7 +95,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, leftOutText, PROVISIONAL_SHARE,
+  chordBadgeT, enemyLabel, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -190,9 +190,11 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   ata = 17Lands average pick when taken (1 = first pick of a pack, lower = earlier; ataPicks = times taken), from the
        set's public draft data: ata<=3, sort "ata" (earliest first)
   wrarch = that WR in archetype in points, in archetype rules and archetype searches (avg(wrarch, member:any) in 2..3.5,
-       wrarch>=2); outside an archetype no card has a value. avg and every leave out values on < 200 games (provisional)
-       like cards with no value: check/explain results then carry excluded {lowData, noData}, leftOut (in words) and
-       provisional: true when those left out are 25% or more of the cards the rule is over
+       wrarch>=2); outside an archetype no card has a value. every(wrarch …) leaves out values on < 200 games
+  avg(wr / wrraw / wrarch …) leaves out every card with a wrWarning on that value (lowData, pickLate, pickEarly) like
+       cards with no value: check/explain results carry excluded {lowData, pickLate, pickEarly, noData} (each card
+       once), leftOut (in words), explain cards leftOut (their warnings), and provisional: true when those left out
+       are 25% or more of the cards the rule is over
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
   applyChanges({add, remove, toMaybeboard})   make the swap (the page saves and redraws); toMaybeboard keeps the removed cards aside;
                                   add "Name (SET)" or "Name (SET) 143" to add a card in that printing
@@ -238,7 +240,7 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },
     { name: "cubewarden_maybeboard", description: "Cards kept aside (CubeCobra's maybeboard): add or remove candidates, or list them with no arguments", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.maybeboard(a) },
     { name: "cubewarden_rules", description: "Every rule as text", inputSchema: { type: "object", properties: {} }, run: () => api.rules() },
-    { name: "cubewarden_set_rule", description: "Add or change a rule written as text (see cubewarden_syntax; wr is the WR Δ in points, e.g. avg(wr, member:any) in 1..3.5; wrraw is the raw GIH WR in percent; wrarch is the WR in archetype in points, only in archetype rules, e.g. avg(wrarch, member:any) in 2..3.5)", inputSchema: { type: "object", properties: { id: str, name: str, scope: str, text: str, priority: str }, required: ["id"] },
+    { name: "cubewarden_set_rule", description: "Add or change a rule written as text (see cubewarden_syntax; wr is the WR Δ in points, e.g. avg(wr, member:any) in 1..3.5; wrraw is the raw GIH WR in percent; wrarch is the WR in archetype in points, only in archetype rules, e.g. avg(wrarch, member:any) in 2..3.5; averages of wr, wrraw and wrarch leave out cards whose win rate has a warning: lowData, pickLate, pickEarly)", inputSchema: { type: "object", properties: { id: str, name: str, scope: str, text: str, priority: str }, required: ["id"] },
       run: (a: Parameters<typeof api.setRule>[0]) => api.setRule(a) },
     { name: "cubewarden_mechanics", description: "Every mechanic of the colours and archetypes as text", inputSchema: { type: "object", properties: {} }, run: () => api.mechanics() },
     { name: "cubewarden_set_mechanic", description: "Add or change a colour or archetype mechanic written as text", inputSchema: { type: "object", properties: { id: str, name: str, scope: str, text: str, priority: str }, required: ["id"] },

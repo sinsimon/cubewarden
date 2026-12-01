@@ -29,6 +29,7 @@ Rules
   count(t:creature) >= 50%                      share of the scope instead of a number of cards
   count(c=scope -is:hybrid) = 3 fixed           "fixed": never scaled to the target cube size
   avg(wr, member:any) in 1..3.5                 average of wr, wrraw, mv, pow, elo, cubes, picks
+                                                (wr, wrraw, wrarch: cards whose win rate has a ⚠ warning are left out)
   every(s:fdn,trk)                              every card in scope must match
   every(mv, t:creature) <= 5                    every creature must have mv <= 5
   otag:counterspell >= 6                        shorthand for count(otag:counterspell) >= 6

@@ -423,7 +423,7 @@ describe("wrarch: the WR in archetype as a metric", () => {
     const res = r.archetypes.wu.rules[0];
     expect(res).toMatchObject({ value: -0.5, n: 2, noData: 1, excluded: { lowData: 1, noData: 1 }, status: "ok" });
     expect(res.perCard).toMatchObject({ W1: 4, U1: 2, WU1: -3, W2: null }); // each card's own value, shown as is
-    expect(res.lowData).toEqual(["W1"]);
+    expect(res.warned).toEqual({ W1: ["lowData"] });
   });
   it("is provisional when the cards left out reach PROVISIONAL_SHARE of the cards it is over, and says how many and why", () => {
     expect(PROVISIONAL_SHARE).toBe(0.25);
@@ -431,15 +431,15 @@ describe("wrarch: the WR in archetype as a metric", () => {
     expect(r.archetypes.wu.rules[0]).toMatchObject({ provisional: true }); // 2 of 4 left out
     expect(leftOutText(r.archetypes.wu.rules[0])).toBe("2 cards; 2 left out: 1 low data, 1 no data");
     expect(r.archetypes.wb.rules[0]).toMatchObject({ provisional: false, excluded: { lowData: 0, noData: 1 } }); // 1 of 5
-    expect(leftOutText(r.archetypes.wb.rules[0])).toBe("4 cards; 1 left out: 0 low data, 1 no data");
+    expect(leftOutText(r.archetypes.wb.rules[0])).toBe("4 cards; 1 left out: 1 no data");
   });
   it("leaves low-data values out of every(wrarch …) too: they neither break it nor pass it", () => {
     const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "archetype", id: "wu" }, "every(wrarch) <= 3")] }), ids, byId);
     expect(r.archetypes.wu.rules[0]).toMatchObject({ value: 0, status: "ok", excluded: { lowData: 1, noData: 1 } });
   });
-  it("adds no left-out counts to metrics without low data", () => {
-    expect(cubeRule("avg(wr) in -1..2")).not.toHaveProperty("excluded");
-    expect(leftOutText(cubeRule("avg(wr) in -1..2"))).toBe("");
+  it("adds no left-out counts to metrics that are not win rates", () => {
+    expect(cubeRule("avg(mv) in 1..3")).not.toHaveProperty("excluded");
+    expect(leftOutText(cubeRule("avg(mv) in 1..3"))).toBe("");
   });
   it("reads each archetype's own colours in a rule for every archetype", () => {
     const r = evaluate(config({ archetypes, rules: [rule("a", { kind: "allArchetypes" }, "avg(wrarch) >= 0")] }), ids, byId);
@@ -454,5 +454,78 @@ describe("wrarch: the WR in archetype as a metric", () => {
     const r = evaluate(config({ archetypes, rules: [rule("c", cube, "avg(wrarch) >= 0"), rule("w", { kind: "color", color: "W" }, "avg(wrarch) >= 0")] }), ids, byId);
     expect(r.cube.rules[0]).toMatchObject({ value: null, n: 0, noData: 7 });
     expect(r.colors.W.rules[0]).toMatchObject({ value: null, n: 0 });
+  });
+});
+
+describe("averages leave out cards whose win rate carries a warning", () => {
+  // A ⚠ on a win rate (wrWarnings): lowData under WR_LOW_GAMES games, pickLate / pickEarly when the GIH WR is far from
+  // what the card's ATA predicts. Averages over wr, wrraw and wrarch leave those cards out like cards with no value.
+  const ok = (id: string, wrDelta: number, over = {}) => card(id, { colors: "W", wrDelta, wrRaw: 0.55 + wrDelta / 100, games: 5000, ata: 5, ataResidual: 0, ...over });
+  const cards = [
+    ok("A", 2),
+    ok("B", 10, { ata: 9, ataResidual: 5 }), // pickLate
+    ok("C", -6, { games: 100 }), // lowData
+    ok("D", 1, { games: 150, ata: 2.5, ataResidual: -5 }), // lowData and pickEarly: one card left out, counted once
+    card("E", { colors: "W" }), // no data
+  ];
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
+  const ids = cards.map((c) => c.id);
+  const one = (text: string, extra: typeof cards = []) => {
+    const all = cards.concat(extra);
+    return evaluate(config({ rules: [rule("r", cube, text)] }), all.map((c) => c.id), Object.fromEntries(all.map((c) => [c.id, c]))).cube.rules[0];
+  };
+
+  it("avg(wr) averages only the cards without a warning, and counts each card left out once, by its first warning", () => {
+    const res = evaluate(config({ rules: [rule("r", cube, "avg(wr) >= 0")] }), ids, byId).cube.rules[0];
+    expect(res).toMatchObject({ value: 2, n: 1, noData: 1, excluded: { lowData: 2, pickLate: 1, pickEarly: 0, noData: 1 } });
+    expect(res.warned).toEqual({ B: ["pickLate"], C: ["lowData"], D: ["lowData", "pickEarly"] });
+    expect(res.perCard).toMatchObject({ A: 2, B: 10, C: -6, D: 1, E: null }); // each card's own value, shown as is
+    const { lowData, pickLate, pickEarly, noData } = res.excluded!;
+    expect(res.n! + lowData + pickLate + pickEarly + noData).toBe(cards.length);
+  });
+  it("avg(wrraw) leaves out the same cards", () => {
+    const res = evaluate(config({ rules: [rule("r", cube, "avg(wrraw) >= 50%")] }), ids, byId).cube.rules[0];
+    expect(res.value).toBeCloseTo(0.57, 5);
+    expect(res).toMatchObject({ n: 1, excluded: { lowData: 2, pickLate: 1, pickEarly: 0, noData: 1 } });
+  });
+  it("says why in words, and is provisional when the cards left out reach PROVISIONAL_SHARE", () => {
+    const res = one("avg(wr) >= 0");
+    expect(leftOutText(res)).toBe("1 card; 4 left out: 2 low data, 1 picked late, 1 no data");
+    expect(res.provisional).toBe(true); // 4 of 5
+    // Eight clean cards and one picked late: 1 of 9 left out, under a quarter.
+    const clean = ["F", "G", "H", "I", "J", "K", "L"].map((id) => ok(id, 1));
+    const pool = Object.fromEntries([...cards, ...clean].map((c) => [c.id, c]));
+    const over = (list: string[]) => evaluate(config({ rules: [rule("r", cube, "avg(wr) >= 0")] }), list, pool).cube.rules[0];
+    const res2 = over(["A", "B", ...clean.map((c) => c.id)]);
+    expect(res2).toMatchObject({ value: 1.125, n: 8, provisional: false, excluded: { lowData: 0, pickLate: 1, pickEarly: 0, noData: 0 } });
+    expect(leftOutText(res2)).toBe("8 cards; 1 left out: 1 picked late");
+    expect(leftOutText(over(["A", "F", "G"]))).toBe("3 cards; none left out");
+  });
+  it("avg(wrarch) leaves out low data in the archetype's colours and cards picked far from their WR", () => {
+    const deck = (delta: number, games = 900) => ({ gihWr: 0.55, games, delta });
+    const arch = [
+      card("P", { colors: "W", games: 5000, wrByDeck: { WU: deck(3) } }),
+      card("Q", { colors: "U", games: 5000, ata: 9, ataResidual: 6, wrByDeck: { WU: deck(8) } }), // pickLate
+      card("R", { colors: "U", games: 5000, ataResidual: -4.5, wrByDeck: { WU: deck(-7) } }), // pickEarly
+      card("S", { colors: "W", games: 5000, wrByDeck: { WU: deck(9, 40) } }), // lowData in WU decks
+      card("T", { colors: "W", games: 5000, wrByDeck: { WU: deck(1) } }),
+    ];
+    const r = evaluate(config({ archetypes: [{ id: "wu", name: "WU", colors: "WU", mechanics: [] }], rules: [rule("a", { kind: "archetype", id: "wu" }, "avg(wrarch) >= 0")] }),
+      arch.map((c) => c.id), Object.fromEntries(arch.map((c) => [c.id, c])));
+    const res = r.archetypes.wu.rules[0];
+    expect(res).toMatchObject({ value: 2, n: 2, excluded: { lowData: 1, pickLate: 1, pickEarly: 1, noData: 0 }, provisional: true });
+    expect(res.warned).toEqual({ Q: ["pickLate"], R: ["pickEarly"], S: ["lowData"] });
+    expect(leftOutText(res)).toBe("2 cards; 3 left out: 1 low data, 1 picked late, 1 picked early");
+  });
+  it("leaves counts, filters and every rules as they are", () => {
+    expect(one("count(wr>=1)")).toMatchObject({ value: 3 }); // A, B, D: warnings do not change what a filter matches
+    expect(one("count(wr>=1)")).not.toHaveProperty("excluded");
+    const every = one("every(wr) <= 5");
+    expect(every).toMatchObject({ value: 1, cards: ["B"] }); // B (picked late) still breaks it
+    expect(every).not.toHaveProperty("excluded");
+  });
+  it("leaves metrics that are not win rates as they are", () => {
+    expect(one("avg(ata) <= 9")).toMatchObject({ n: 4 });
+    expect(one("avg(ata) <= 9")).not.toHaveProperty("excluded");
   });
 });

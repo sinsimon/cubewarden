@@ -126,6 +126,22 @@ describe("search", () => {
   });
 });
 
+describe("averages and win-rate warnings", () => {
+  // W2 is picked later than its WR suggests, W3 rests on 50 games: the cube's avg(wr) rule leaves both out, like L1 (no data).
+  const pool = { ...cardsById, W2: { ...cardsById.W2, games: 5000, ata: 9, ataResidual: 5 }, W3: { ...cardsById.W3, games: 50 } };
+  const w = () => createWorkspace(project(), pool);
+  it("explain and check say how many cards the average left out and why; explain marks each card left out", () => {
+    const e = w().explain("wr");
+    expect(e.value).toBeCloseTo((1.5 + 0.5 + 4.5) / 3, 5);
+    expect(e).toMatchObject({ excluded: { lowData: 1, pickLate: 1, pickEarly: 0, noData: 1 }, provisional: true,
+      leftOut: "3 cards; 3 left out: 1 low data, 1 picked late, 1 no data" });
+    expect(e.cards.find((c) => c.id === "W2")).toMatchObject({ value: 3, leftOut: ["pickLate"] });
+    expect(e.cards.find((c) => c.id === "W3")).toMatchObject({ leftOut: ["lowData"] });
+    expect(e.cards.find((c) => c.id === "W1")).not.toHaveProperty("leftOut");
+    expect(w().check().warnings.find((f) => f.id === "wr")).toMatchObject({ provisional: true, excluded: { pickLate: 1 } });
+  });
+});
+
 describe("WR in archetype", () => {
   // W2 (in the cube, flying: the archetype's "fly" mechanic counts it) and W4 (outside) have per-deck win rates.
   const pool = {
@@ -148,7 +164,7 @@ describe("WR in archetype", () => {
     const ws2 = w();
     ws2.setRule({ id: "wra", name: "WR in archetype", scope: "archetype:wu", text: "avg(wrarch) >= 0" });
     // The WU cube cards: W1 W2 W3 U1 WU1 (+ L1, a land, outside the pool); only W2 has a WU value.
-    expect(ws2.explain("wra")).toMatchObject({ value: 4.5, excluded: { lowData: 0, noData: 4 }, provisional: true, leftOut: "1 card; 4 left out: 0 low data, 4 no data" });
+    expect(ws2.explain("wra")).toMatchObject({ value: 4.5, excluded: { lowData: 0, noData: 4 }, provisional: true, leftOut: "1 card; 4 left out: 4 no data" });
     expect(ws2.check().warnings.concat(ws2.check().failing).find((f) => f.id === "wra")).toBeUndefined(); // met
     ws2.setRule({ id: "wra", text: "avg(wrarch) >= 9" });
     expect(ws2.check().failing.find((f) => f.id === "wra")).toMatchObject({ provisional: true, excluded: { lowData: 0, noData: 4 } });

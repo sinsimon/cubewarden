@@ -160,6 +160,16 @@ describe("cubewarden CLI", () => {
     // W2's 30 games are low data: left out; the other WU cube cards have no value. Nothing is averaged.
     expect((await cli(dir, "explain", "wra")).out).toContain("(0 cards; 4 left out: 1 low data, 3 no data) provisional");
   });
+  it("explain prints the cards an average left out for a win-rate warning, and why", async () => {
+    const dir = setup();
+    const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));
+    Object.assign(cards.find((c: { id: string }) => c.id === "W2"), { games: 5000, ata: 9, ataResidual: 5 });
+    writeFileSync(join(dir, "cards.json"), JSON.stringify(cards));
+    expect((await cli(dir, "rule", "set", "avgwr", "--scope", "cube", "--text", "avg(wr) >= 0")).code).toBe(0);
+    const out = (await cli(dir, "explain", "avgwr")).out;
+    expect(out).toContain("(3 cards; 1 left out: 1 picked late) provisional"); // 1 of 4
+    expect(out).toContain("  W2 — 3 · left out: picked late");
+  });
   it("search prints each card's ATA when it has one and sorts by it", async () => {
     const dir = setup();
     const cards = JSON.parse(readFileSync(join(dir, "cards.json"), "utf8"));

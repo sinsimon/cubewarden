@@ -60,13 +60,14 @@ export const RETIRED: Record<string, string> = {
 
 /**
  * unit: "points" (signed, near = within 1 point) or "percent" (a fraction shown in %, near = within 1%).
- * lowData: the metric can rest on a small sample (metricSample in filter.ts); averages and "every" rules leave those
- * values out and say how many (Result.excluded).
+ * wrWarnings: a win rate the page marks with ⚠ (wrWarnings in wr-warnings.ts, read by metricSample in filter.ts):
+ * averages leave out the cards with a warning on it and say how many and why (Result.excluded).
+ * lowData: "every" rules leave out the values that rest on a small sample (WR in archetype), the same way.
  */
-export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource; unit?: "points" | "percent"; lowData?: true }> = {
-  wrDelta: { label: "WR Δ", format: points, source: "wrDelta", unit: "points" },
-  wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw", unit: "percent" },
-  wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points", lowData: true },
+export const METRICS: Record<Metric, { label: string; format: (v: number) => string; source: DataSource; unit?: "points" | "percent"; wrWarnings?: true; lowData?: true }> = {
+  wrDelta: { label: "WR Δ", format: points, source: "wrDelta", unit: "points", wrWarnings: true },
+  wrRaw: { label: "Raw WR (GIH)", format: pct, source: "wrRaw", unit: "percent", wrWarnings: true },
+  wrArch: { label: "WR in archetype", format: points, source: "wrArch", unit: "points", wrWarnings: true, lowData: true },
   ata: { label: "ATA", format: (v) => v.toFixed(2), source: "ata" },
   mv: { label: "Mana value", format: (v) => v.toFixed(2), source: "cards" },
   power: { label: "Power", format: (v) => v.toFixed(1), source: "cards" },

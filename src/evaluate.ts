@@ -4,6 +4,7 @@ import { bucketLabel, gap, inBucket, inConstraint, share, shareStatus, statusOf,
 import { METRICS, RETIRED } from "./fields.ts";
 import { isLand, matches, metricSample, type MatchContext } from "./filter.ts";
 import { castableWith, hasHybridSymbol, WUBRG } from "./colors.ts";
+import { WR_WARNING_LABEL, type WrWarning } from "./wr-warnings.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
 
 /** One bucket of a curve rule: its count (scaled like counts) or share in %, and how it compares with its target. */
@@ -41,43 +42,80 @@ export interface Result {
   perCard: Record<string, boolean | number | null>;
   /** Curves: one entry per written bucket. */
   buckets?: CurveBucketResult[];
-  /** Averages: cards with a value, and cards without data (low-data values included, see excluded). */
+  /** Averages: cards averaged, and cards without data. */
   n?: number;
   noData?: number;
   /**
-   * Averages and "every" rules over a metric that can rest on a small sample (METRICS[m].lowData, e.g. wrArch): the
-   * cards left out for low data and for having no value; lowData lists the first; provisional = those left out are
-   * at least PROVISIONAL_SHARE of the cards the rule is over.
+   * Averages over a win rate (METRICS[m].wrWarnings: wr, wrraw, wrarch) leave out the cards with a warning on it
+   * (wrWarnings: lowData, pickLate, pickEarly); "every" rules over a metric with low data (METRICS[m].lowData: wrarch)
+   * leave out low-data values. excluded counts the cards left out, each once: under noData when it has no value, else
+   * under its first warning (lowData, pickLate, pickEarly). warned: each card left out for a warning, with all its
+   * warnings. provisional: the cards left out are at least PROVISIONAL_SHARE of the cards the rule is over.
    */
-  excluded?: { lowData: number; noData: number };
-  lowData?: string[];
+  excluded?: Excluded;
+  warned?: Record<string, WrWarning[]>;
   provisional?: boolean;
   error?: string;
   inherited?: boolean;
   from?: "allColors" | "allArchetypes";
 }
 
-/** Share of the cards an aggregate is over that, once left out (low data or no value), makes its result provisional. */
+/** Cards an aggregate left out, each counted once (see Result.excluded). */
+export interface Excluded { lowData: number; pickLate: number; pickEarly: number; noData: number }
+
+/** Share of the cards an aggregate is over that, once left out (a warning or no value), makes its result provisional. */
 export const PROVISIONAL_SHARE = 0.25;
 
-/** "41 cards; 16 left out: 12 low data, 4 no data" for an aggregate that reports left-out cards, else "". */
-export function leftOutText(r: Pick<Result, "excluded" | "n" | "measure" | "cards" | "perCard">): string {
-  if (!r.excluded) return "";
-  const { lowData, noData } = r.excluded;
-  const n = r.n ?? Object.values(r.perCard).filter((v) => v != null).length - lowData;
-  return `${n} card${n === 1 ? "" : "s"}; ${lowData + noData} left out: ${lowData} low data, ${noData} no data`;
+/** "2 low data, 1 picked late, 4 no data": the reasons with at least one card, or "none". */
+export function leftOutReasons(e: Excluded): string {
+  const parts = ([["lowData", e.lowData], ["pickLate", e.pickLate], ["pickEarly", e.pickEarly]] as const)
+    .filter(([, n]) => n > 0).map(([w, n]) => `${n} ${WR_WARNING_LABEL[w]}`);
+  if (e.noData > 0) parts.push(`${e.noData} no data`);
+  return parts.length ? parts.join(", ") : "none";
 }
 
-/** Which of these cards' values an aggregate uses: the rest are left out for low data or for having no value. */
-function samples(cards: Card[], metric: Metric, ctx: MatchContext | undefined) {
-  const all = cards.map((c) => [c, metricSample(c, metric, ctx)] as const);
-  const used = all.filter(([, s]) => s.value != null && !s.lowData).map(([c, s]) => [c, s.value!] as const);
-  const lowData = all.filter(([, s]) => s.value != null && s.lowData).map(([c]) => c.id);
-  const noData = all.filter(([, s]) => s.value == null).length;
-  const report = METRICS[metric]?.lowData
-    ? { excluded: { lowData: lowData.length, noData }, lowData, provisional: cards.length > 0 && (lowData.length + noData) / cards.length >= PROVISIONAL_SHARE }
-    : {};
-  return { used, perCard: Object.fromEntries(all.map(([c, s]) => [c.id, s.value])), noData, lowDataCount: lowData.length, report };
+/** "41 cards; 16 left out: 12 low data, 4 no data" (or "41 cards; none left out") for an aggregate that reports
+ *  left-out cards, else "". */
+export function leftOutText(r: Pick<Result, "excluded" | "n" | "perCard">): string {
+  if (!r.excluded) return "";
+  const { lowData, pickLate, pickEarly, noData } = r.excluded;
+  const warned = lowData + pickLate + pickEarly;
+  const n = r.n ?? Object.values(r.perCard).filter((v) => v != null).length - warned;
+  const out = warned + noData;
+  return `${n} card${n === 1 ? "" : "s"}; ${out ? `${out} left out: ${leftOutReasons(r.excluded)}` : "none left out"}`;
+}
+
+/**
+ * Which of these cards' values an aggregate uses. avg over a win rate leaves out cards with a warning on it; every
+ * over wrarch only low-data values; both leave out cards with no value (see Result.excluded).
+ */
+function samples(cards: Card[], metric: Metric, ctx: MatchContext | undefined, kind: "avg" | "every") {
+  const info = METRICS[metric];
+  const reports = kind === "avg" ? !!info?.wrWarnings : !!info?.lowData;
+  const leaves = (w: WrWarning[]) => (!reports ? [] : kind === "avg" ? w : w.filter((x) => x === "lowData"));
+  const excluded: Excluded = { lowData: 0, pickLate: 0, pickEarly: 0, noData: 0 };
+  const warned: Record<string, WrWarning[]> = {};
+  const used: (readonly [Card, number])[] = [];
+  const perCard: Record<string, number | null> = {};
+  for (const c of cards) {
+    const s = metricSample(c, metric, ctx);
+    perCard[c.id] = s.value;
+    const left = leaves(s.warnings);
+    if (s.value == null) excluded.noData++;
+    else if (left.length) { warned[c.id] = left; excluded[left[0]]++; }
+    else used.push([c, s.value]);
+  }
+  const out = cards.length - used.length;
+  const report = reports ? { excluded, warned, provisional: cards.length > 0 && out / cards.length >= PROVISIONAL_SHARE } : {};
+  return { used, perCard, noData: excluded.noData, report };
+}
+
+/** The average of a metric over these cards as an avg(...) rule takes it: value null when none is averaged; n, and for
+ *  a win rate excluded, warned and provisional (see Result). */
+export function averageOf(cards: Card[], metric: Metric, ctx?: MatchContext) {
+  const s = samples(cards, metric, ctx, "avg");
+  const value = s.used.length ? s.used.reduce((t, x) => t + x[1], 0) / s.used.length : null;
+  return { value, n: s.used.length, noData: s.noData, perCard: s.perCard, ...s.report };
 }
 
 export interface ScopeStatus { primary: Status; all: Status }
@@ -200,10 +238,9 @@ export function measureRule(rule: Rule, pool: Card[], ctx: MatchContext | undefi
         cards: hit.map((c) => c.id), perCard: Object.fromEntries(hit.map((c) => [c.id, c.mv])) };
     }
     if (m.kind === "avg") {
-      const s = samples(hit, m.metric, ctx);
-      const value = s.used.length ? s.used.reduce((t, x) => t + x[1], 0) / s.used.length : null;
-      return { ...base, value, n: s.used.length, noData: s.noData, ...s.report, status: statusOf(value, constraint, "avg", m.metric),
-        gap: gap(value, constraint), cards: hit.map((c) => c.id), perCard: s.perCard };
+      const a = averageOf(hit, m.metric, ctx);
+      return { ...base, ...a, status: statusOf(a.value, constraint, "avg", m.metric),
+        gap: gap(a.value, constraint), cards: hit.map((c) => c.id) };
     }
     // every: each card in scope must match the filter, or (with a metric) the filtered cards must have the metric in the target.
     let bad: Card[];
@@ -211,7 +248,7 @@ export function measureRule(rule: Rule, pool: Card[], ctx: MatchContext | undefi
     let perCard: Result["perCard"];
     let report = {};
     if (m.metric) {
-      const s = samples(hit, m.metric, ctx);
+      const s = samples(hit, m.metric, ctx, "every");
       const failing = new Set(s.used.filter(([, v]) => !inConstraint(v, constraint)).map(([c]) => c.id));
       bad = hit.filter((c) => failing.has(c.id));
       noData = s.noData;

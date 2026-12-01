@@ -1,11 +1,12 @@
 /** Matching cards against filters. */
 import type { Card, Condition, Filter, Metric } from "./model.ts";
 import { colorSet } from "./colors.ts";
-import { FIELD, RETIRED } from "./fields.ts";
+import { FIELD, METRICS, RETIRED } from "./fields.ts";
 import { cmp, FilterError, num, scryMatches } from "./scryfall-subset.ts";
 import { slug } from "./slug.ts";
 import { wrInArchetype } from "./archetype-wr.ts";
 import { spellMvMatches } from "./spell-costs.ts";
+import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
 
 export { FilterError };
 
@@ -20,13 +21,18 @@ export interface MatchContext {
 export const isLand = (c: Card) => /\bLand\b/.test(c.type.split("//")[0]);
 export const isCreature = (c: Card) => /\bCreature\b/.test(c.type.split("//")[0]);
 
-/** A card's value for a metric as rules aggregate it: lowData = the value rests on a small sample (WR in archetype). */
-export function metricSample(card: Card, metric: Metric, ctx?: MatchContext): { value: number | null; lowData: boolean } {
+/**
+ * A card's value for a metric as rules aggregate it, with the warnings the page shows next to that value (⚠, see
+ * wrWarnings): for wr and wrraw the card's own (games = its GIH games), for wrarch the same read on its games in hand
+ * in the archetype's colours. Other metrics have none.
+ */
+export function metricSample(card: Card, metric: Metric, ctx?: MatchContext): { value: number | null; warnings: WrWarning[] } {
   if (metric === "wrArch") {
     const w = wrInArchetype(card, ctx?.archetypeColors);
-    return { value: w?.delta ?? null, lowData: !!w?.lowData };
+    return { value: w?.delta ?? null, warnings: w ? wrWarnings(card, w.games) : [] };
   }
-  return { value: metricOf(card, metric, ctx), lowData: false };
+  const value = metricOf(card, metric, ctx);
+  return { value, warnings: value != null && METRICS[metric]?.wrWarnings ? wrWarnings(card) : [] };
 }
 
 /** A card's number for a metric or numeric field; wrArch has one only in an archetype (ctx.archetypeColors). */

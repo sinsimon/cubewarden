@@ -15,6 +15,7 @@ import { withManaValue } from "./mana-value.ts";
 import { points } from "./fields.ts";
 import { printingLabel } from "./printing.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
+import { WR_WARNING_LABEL } from "./wr-warnings.ts";
 import { createWorkspace, type Finding, type Project, type SortKey } from "./workspace.ts";
 
 export interface Io { cwd: string; write: (s: string) => void; fetch?: typeof fetch }
@@ -114,7 +115,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (!rest[0]) throw new UsageError("explain needs a rule id (see `cubewarden rules`)");
         const e = (await load()).explain(rest[0]);
         const text = [line(e).trimStart(), ...(e.byScope || []).map((s) => `  ${s.scope}: ${s.value ?? "?"} ${s.status}`),
-          ...e.cards.map((c) => `  ${c.name}${typeof c.value === "number" ? ` — ${c.value}` : ""}${c.wrArchetype ? " · " + archetypeWrText(c.wrArchetype) : ""}`)].join("\n");
+          ...e.cards.map((c) => `  ${c.name}${typeof c.value === "number" ? ` — ${c.value}` : ""}${c.leftOut ? " · left out: " + c.leftOut.map((w) => WR_WARNING_LABEL[w]).join(", ") : ""}${c.wrArchetype ? " · " + archetypeWrText(c.wrArchetype) : ""}`)].join("\n");
         out(e, text);
         return 0;
       }

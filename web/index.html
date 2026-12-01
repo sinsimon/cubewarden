@@ -942,7 +942,7 @@ const TIP = {
   ata: "ATA: 17Lands average taken at, the mean pick number when the card was taken (1 = first pick of a pack); lower = picked earlier",
   wrArch: "WR in archetype: 17Lands GIH win rate in decks of this archetype's main colours (splash included), in points above those decks' own win rate, and the card's rank among this archetype's cards with a value",
   members: "Mechanics are named filters. A card that matches at least one is a member of the archetype. Rules count them with member:<mechanic>, and the CSV can tag cards with them for CubeCobra. Pool: nonland cards castable with its colours (colourless, in its colours, or hybrid it can pay: {B/R} counts in UR)",
-  noData: "Cards with no WR Δ (no 17Lands data for their set). They are left out of the averages",
+  noData: "Cards with no WR Δ (no 17Lands data for their set). They are left out of the averages, like cards whose win rate carries a ⚠",
   creNon: "Creatures / every other card in this list",
   curve: "Mana curve of the nonland cards: dark = creatures, light = noncreature. Hover a bar for its count",
   mv: "Mana value of the front face; {2/X} counts as 1.5, rounded down; each {X} counts the cube's \"X counts as\" (Cube settings, default 0)",
@@ -950,8 +950,6 @@ const TIP = {
   ccCubes: "How many CubeCobra cubes include the card",
   ccPicks: "How many times the card was picked in CubeCobra drafts",
 };
-/** Mean of a card field over the cards that have it, or null. */
-function meanOf(cards, k) { const v = cards.map((c) => c && c[k]).filter((x) => x != null); return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null; }
 /** "avg WR Δ +1.8 · raw 57.3%", each half with its tooltip. */
 function wrPair(d, r, bold) {
   const b = (x) => (bold ? `<b>${x}</b>` : x);
@@ -971,9 +969,12 @@ function fmtValue(res) {
   if (m.kind === "curve") return !m.buckets.length ? `${res.raw ?? 0} cards` : res.value === 0 ? "on curve" : `${res.value} MV off`;
   return String(res.value);
 }
-/** Why an aggregate over wrarch left cards out, and when that makes it provisional. */
+/** Why an aggregate over a win rate left cards out, and when that makes it provisional. */
 function provisionalTip(res) {
-  return `${E.leftOutText(res)}. Values on fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours are provisional: averages and "every" rules leave them out, like cards with no value.` +
+  const why = (res.measure || {}).kind === "avg"
+    ? `Averages leave out cards whose win rate carries a ⚠ (fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games, or picked much later or earlier than its WR suggests), like cards with no value.`
+    : `Values on fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours are provisional: "every" rules leave them out, like cards with no value.`;
+  return `${E.leftOutText(res)}. ${why}` +
     (res.provisional ? ` Provisional: the cards left out are ${Math.round(E.PROVISIONAL_SHARE * 100)}% or more of the cards it is over.` : "");
 }
 function fmtTarget(res) {
@@ -1442,7 +1443,9 @@ function statsFor(ids, metric) {
   const known = vals.filter((v) => v != null);
   const curve = Array.from({ length: 7 }, () => [0, 0]);
   for (const c of cards) { if (E.isLand(c)) continue; const b = Math.min(6, Math.max(0, Math.round(c.mv) - 1 < 0 ? 0 : Math.round(c.mv) - 1)); curve[b][E.isCreature(c) ? 0 : 1]++; }
-  return { n: cards.length, cre, non: cards.length - cre, avg: known.length ? known.reduce((s, v) => s + v, 0) / known.length : null, avgRaw: meanOf(cards, "wrRaw"), known: known.length, noData: vals.length - known.length, curve };
+  // Averages as avg(...) rules take them: a win rate leaves out the cards with a ⚠ on it (E.averageOf).
+  const avg = E.METRICS[metric || "wrDelta"] ? E.averageOf(cards, metric || "wrDelta").value : known.length ? known.reduce((s, v) => s + v, 0) / known.length : null;
+  return { n: cards.length, cre, non: cards.length - cre, avg, avgRaw: E.averageOf(cards, "wrRaw").value, known: known.length, noData: vals.length - known.length, curve };
 }
 function curveSvg(curve) {
   const max = Math.max(1, ...curve.map(([a, b]) => a + b)), W = 16, G = 4, Hh = 30;
@@ -1673,7 +1676,7 @@ function renderRulePanel(r, sc, sr, res) {
       ${m.kind === "curve" && !res.summary && res.buckets && res.buckets.length ? `<div class="stat cbuckets">${bucketsSvg(res)}<span>${res.raw ?? 0} cards by mana value, target shaded</span></div>` : ""}
       ${m.kind === "count" && !res.summary ? `<div class="stat"><b>${res.raw ?? "–"}</b><span>${scaled ? `cards now, ×${R.factor.toFixed(2)} → ${res.value}` : "cards in the cube"}</span></div>` : ""}
       ${m.kind === "avg" && !res.summary ? `<div class="stat"><b>${res.n ?? 0}</b><span>cards averaged</span></div>` : ""}
-      ${res.excluded && !res.summary ? `<div class="stat" title="${esc(provisionalTip(res))}"><b>${res.excluded.lowData + res.excluded.noData}${res.provisional ? ' <span class="wrw">⚠ provisional</span>' : ""}</b><span>left out: ${res.excluded.lowData} low data, ${res.excluded.noData} no data</span></div>` : ""}
+      ${res.excluded && !res.summary ? `<div class="stat" title="${esc(provisionalTip(res))}"><b>${res.excluded.lowData + res.excluded.pickLate + res.excluded.pickEarly + res.excluded.noData}${res.provisional ? ' <span class="wrw">⚠ provisional</span>' : ""}</b><span>left out: ${esc(E.leftOutReasons(res.excluded))}</span></div>` : ""}
       ${m.kind !== "avg" || res.summary ? `<div class="stat" title="${esc(TIP[metric] || "")}"><b>${s.avg == null ? "no data" : fmtMetric(metric, s.avg)}</b><span>avg ${E.METRICS[metric] ? E.METRICS[metric].label : metric}${m.kind === "every" ? " of the scope" : " of these"}</span></div>` : ""}
       <div class="stat hide-sm" title="${esc(TIP.noData)}"><b>${(m.kind === "avg" && !res.summary ? res.noData : s.noData) || 0}</b><span>no 17Lands data</span></div>
       <div class="stat" title="${esc(TIP.creNon)}"><b>${s.cre} / ${s.non}</b><span>creatures / non</span></div>
@@ -1793,7 +1796,8 @@ function archWrCell(c) {
 /** A small ⚠ before a win-rate cell when E.wrWarnings has a reason (low data, pick order far from the WR); its tooltip names them.
  *  games: what the shown value rests on (default the card's GIH games). */
 function wrWarn(c, games, colors) {
-  const t = E.wrWarningText(c, games === undefined ? c.games : games, colors);
+  const w = E.wrWarningText(c, games === undefined ? c.games : games, colors);
+  const t = w && w + "\nRule averages over this win rate leave the card out.";
   return t ? `<span class="wrw" title="${esc(t)}" aria-label="${esc(t)}">⚠</span>` : "";
 }
 function valueKey(res, id) {
@@ -1808,7 +1812,8 @@ function valueCell(res, id) {
   const would = onMb() ? "would " : ""; // maybeboard cards: what they would do in the cube
   if (m.kind === "count") return pc[id] ? `<span class="v-yes">✓ ${would}count${would ? "" : "s"}</span>` : `<span class="v-no">–</span>`;
   if (m.kind === "curve") return id in pc ? `<span class="v-yes">MV ${Math.floor(pc[id])}</span>` : `<span class="v-no">–</span>`;
-  const leftOutLow = res.lowData && res.lowData.includes(id) ? `<span class="nd" title="${esc(`Provisional: fewer than ${E.WR_ARCHETYPE_LOW_GAMES} games in hand in these colours, left out of the ${m.kind === "avg" ? "average" : "check"}`)}">left out: low data</span> ` : "";
+  const ws = res.warned && res.warned[id];
+  const leftOutLow = ws ? `<span class="nd" title="${esc(`Its win rate carries a ⚠ (${ws.map((w) => E.WR_WARNING_LABEL[w]).join(", ")}): left out of the ${m.kind === "avg" ? "average" : "check"}`)}">left out: ${esc(ws.map((w) => E.WR_WARNING_LABEL[w]).join(", "))}</span> ` : "";
   if (m.kind === "avg") { if (!(id in pc)) return `<span class="v-no">not in filter</span>`; return pc[id] == null ? `<span class="nd">no data</span>` : leftOutLow + fmtMetric(m.metric, pc[id]); }
   if (m.metric && leftOutLow) return leftOutLow + fmtMetric(m.metric, pc[id]);
   if (m.metric) { if (!(id in pc)) return `<span class="v-no">not checked</span>`; const v = pc[id]; if (v == null) return `<span class="nd">no data</span>`; const ok = E.inConstraint(v, res.constraint); return `<span class="${ok ? "v-yes" : "v-bad"}">${fmtMetric(m.metric, v)} ${ok ? "✓" : "✗"}</span>`; }
@@ -2036,10 +2041,10 @@ function renderActionBar() {
   if (!selected.size) { bar.classList.remove("on"); bar.innerHTML = ""; document.body.classList.remove("has-actionbar"); return; }
   const ids = [...selected].filter((id) => byId[id]);
   const known = ids.map((id) => byId[id].wrDelta).filter((v) => v != null);
-  const avg = known.length ? known.reduce((s, v) => s + v, 0) / known.length : null;
+  const avg = E.averageOf(ids.map((id) => byId[id]), "wrDelta").value; // cards with a ⚠ on their WR left out, like avg(wr)
   bar.classList.add("on");
   if (onMb()) {
-    bar.innerHTML = `<span class="n">${ids.length} selected</span><span class="sub">in the maybeboard, ${wrPair(avg, meanOf(ids.map((id) => byId[id]), "wrRaw"), false)}</span>
+    bar.innerHTML = `<span class="n">${ids.length} selected</span><span class="sub">in the maybeboard, ${wrPair(avg, E.averageOf(ids.map((id) => byId[id]), "wrRaw").value, false)}</span>
     <vaadin-button theme="small primary" data-act="mb-put">Put in cube <kbd>P</kbd></vaadin-button>
     <vaadin-button theme="small" data-act="mb-drop" aria-label="Remove from maybeboard"><span class="xl">Remove from maybeboard</span><span class="xs">Remove</span> <kbd>⌫</kbd></vaadin-button>
     ${printingButton(ids)}
@@ -2047,7 +2052,7 @@ function renderActionBar() {
     document.body.classList.add("has-actionbar");
     return;
   }
-  bar.innerHTML = `<span class="n">${ids.length} selected</span><span class="sub">${wrPair(avg, meanOf(ids.map((id) => byId[id]), "wrRaw"), false)}${known.length < ids.length ? `, <span title="${esc(TIP.noData)}">${ids.length - known.length} no data</span>` : ""}</span>
+  bar.innerHTML = `<span class="n">${ids.length} selected</span><span class="sub">${wrPair(avg, E.averageOf(ids.map((id) => byId[id]), "wrRaw").value, false)}${known.length < ids.length ? `, <span title="${esc(TIP.noData)}">${ids.length - known.length} no data</span>` : ""}</span>
     <vaadin-button theme="small" data-act="remove">Remove <kbd>⌫</kbd></vaadin-button>
     <vaadin-button theme="small" data-act="remove-mb" aria-label="Remove to maybeboard"><span class="xl">Remove to maybeboard</span><span class="xs">To maybeboard</span> <kbd>⇧⌫</kbd></vaadin-button>
     <vaadin-button theme="small primary" data-act="replace">Replace… <kbd>R</kbd></vaadin-button>
@@ -2644,7 +2649,7 @@ function updateLive() {
   let line = `Now <b>${esc(fmtValue(res))}</b>`;
   if (res.summary) line += ` (${countsTxt(res.summary)})`;
   else if (m.kind === "count") line += pctu ? `% of the scope (${res.raw} cards)` : scaled ? ` (${res.raw} cards in the cube, scaled)` : ` card${res.value === 1 ? "" : "s"}`;
-  if (m.kind === "avg" && !res.summary) line += ` over ${res.n} cards${res.noData ? `, ${res.noData} with no data left out` : ""}`;
+  if (m.kind === "avg" && !res.summary) line += ` over ${res.n} cards${res.excluded ? (E.leftOutReasons(res.excluded) === "none" ? "" : `, left out: ${E.leftOutReasons(res.excluded)}`) : res.noData ? `, ${res.noData} with no data left out` : ""}`;
   if (m.kind === "curve" && !res.summary) line += ` (${res.raw ?? 0} cards)${(res.buckets || []).length ? ": " + res.buckets.map((b) => `MV${b.label} ${b.value}${b.constraint.unit === "percent" ? "%" : ""}`).join(", ") : ""}`;
   line += `, target ${esc(fmtTarget(res))} ${pill(dstat(res))}`;
   const refs = refsBlock(U.scope, U.sel, true, fmtValue(res));
@@ -3149,7 +3154,7 @@ function renderData() {
   const body = h("div", { class: "dr-b" });
   body.append(h("dl", { class: "src", html: Object.entries(D.sources).map(([k, v]) => `<dt>${esc(labels[k] || k)}</dt><dd>${esc(v)}</dd>`).join("") }));
   body.append(h("div", { class: "live neutral" },
-    h("div", null, `${noDelta} cards in the cube have no WR Δ and ${noRaw} no raw WR (no 17Lands data for their set). They show as "no data", are left out of every average, and are never counted as 0.`)));
+    h("div", null, `${noDelta} cards in the cube have no WR Δ and ${noRaw} no raw WR (no 17Lands data for their set). They show as "no data", are left out of every average (as are cards whose win rate carries a ⚠), and are never counted as 0.`)));
   body.append(h("dl", { class: "src", html: `<dt>Data built</dt><dd>${esc(D.builtAt)}</dd><dt>Imported from</dt><dd style="overflow-wrap:anywhere">${esc(S.source ? `CubeCobra cube ${S.source.id}${S.source.name ? ` (${S.source.name})` : ""}, read ${S.source.at.slice(0, 10)}` : D.cube.source)}</dd><dt>Card pool</dt><dd>${D.cards.length} cards: the cube plus every legal card outside it, used by Add and Replace.</dd>${hasTarget() ? `<dt>Scaled counts</dt><dd>Colour and archetype counts are multiplied by ${S.config.cube.targetSize || "target"} ÷ ${R.size} = ${R.factor.toFixed(3)} so targets written for the final cube can be read now. Fixed counts (gold, hybrid) and whole-cube counts are never scaled.</dd>` : ""}` }));
   body.append(h("div", { class: "live neutral", html: `<b>cubewarden</b> is open source: <a href="${E.REPO_URL}" target="_blank" rel="noopener">${esc(E.REPO_URL.replace("https://", ""))}</a>. Your work stays in this browser. To let an AI agent work on the same cube, run it on your computer (<code>npx cubewarden serve</code> in your project folder): agents can use this page through <code>window.cubewarden</code> or WebMCP, or the <code>cubewarden</code> command line on the project file. Details for agents: <a href="llms.txt">llms.txt</a>.` }));
   return [drawerHead("Where the numbers come from"), body];

@@ -47,6 +47,8 @@ Every rule is the person's: never add one they did not ask for.
   sets without public game data; `lowData: true` under 200 games: a small sample). In archetype rules and archetype searches it is `wrarch` (points, e.g. `avg(wrarch, member:any) in 2..3.5`);
   outside an archetype it has no value. Averages leave out values on fewer than 200 games (provisional) and report
   `excluded`, `leftOut` and `provisional: true` when a quarter or more of the cards were left out: say so when quoting it.
+- Every average over `wr`, `wrraw` or `wrarch` leaves out the cards whose value has a `wrWarnings` entry (`lowData`,
+  `pickLate`, `pickEarly`) and says so in `excluded` / `leftOut`; `explain` marks those cards with `leftOut`.
 - `spellmv` matches any mana value a card can be cast for as a noncreature spell (its own, an adventure or omen side,
   kicker, flashback and other recasts; X spells go up from X=0); `mv` is only the front face's printed mana value.
   Creatures without a spell side and lands never match `spellmv`. Scryfall cannot filter it.
