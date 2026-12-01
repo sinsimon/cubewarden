@@ -462,3 +462,24 @@ describe("About text for CubeCobra", () => {
     expect((await w.about()).trimEnd().split("\n").at(-1)).toMatch(/^\[cubewarden-v1\]: cw:/);
   });
 });
+
+describe("the CSV for CubeCobra's Replace with CSV", () => {
+  const withMaybe = () => {
+    const p = project();
+    p.maybeboard = ["W4"];
+    return createWorkspace(p, cardsById);
+  };
+  const HEADER = "name,CMC,Type,Color,Set,Collector Number,Rarity,Color Category,status,Finish,maybeboard,image URL,image Back URL,tags,Notes,MTGO ID";
+  it("lists the cube, then the maybeboard flagged true, with mechanic tags (the Download CSV button)", () => {
+    const lines = withMaybe().csv().split("\n");
+    expect(lines[0]).toBe(HEADER);
+    expect(lines).toHaveLength(1 + 6 + 1);
+    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,Owned,Non-foil,false,,,"WU Flyers",,'); // W2 flies: the archetype's mechanic
+    expect(lines[7]).toBe('"Dawn Skirmisher",2,"Creature",W,fdn,1,common,,Owned,Non-foil,true,,,"",,');
+  });
+  it("leaves out the tags or the maybeboard on request", () => {
+    const lines = withMaybe().csv({ tags: false, maybeboard: false }).split("\n");
+    expect(lines).toHaveLength(1 + 6);
+    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,Owned,Non-foil,false,,,"",,');
+  });
+});

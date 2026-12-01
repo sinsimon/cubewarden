@@ -6,7 +6,7 @@
  *     as WebMCP tools when the browser supports WebMCP.
  */
 import type { Card, Config, Filter, Scope } from "./model.ts";
-import { aboutMarkdown, cardImageRow, FOOTER, goldCards, goldLines, REPO_URL, SITE_URL, STAR_PLACEHOLDER, starImageLine } from "./about.ts";
+import { aboutMarkdown, cardImageRow, FOOTER, goldCards, goldLines, REPO_URL, SITE_URL, starImageLine } from "./about.ts";
 import { colorSet } from "./colors.ts";
 import { bucketLabel, formatConstraint, gap, inConstraint, statusOf } from "./constraint.ts";
 import { cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, readCubeCobra } from "./cubecobra.ts";
@@ -95,7 +95,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, STAR_PLACEHOLDER, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
+  chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -114,6 +114,8 @@ interface Hooks {
   refs?: () => ReferenceState[];
   /** The parts of the About the page's checkboxes have on: about() starts from them. */
   aboutParts?: () => AboutParts;
+  /** Whether the page's CSV carries mechanic tags (its checkbox): csv() starts from it. */
+  csvTags?: () => boolean;
 }
 
 /** Creates window.cubewarden on the page's live state and registers WebMCP tools. */
@@ -122,7 +124,7 @@ W.cubewardenAttach = (state: Project, cardsById: Record<string, Card>, hooks: Ho
   const ws = createWorkspace(state, cardsById, opts);
   ws.onChange(() => hooks.changed());
   const api = {
-    ...pick(ws, hooks.before ?? (() => {}), hooks.refs, hooks.aboutParts),
+    ...pick(ws, hooks.before ?? (() => {}), hooks.refs, hooks.aboutParts, hooks.csvTags),
     syntax: () => SYNTAX_HELP,
     help: () => AGENT_HELP,
   };
@@ -135,7 +137,7 @@ W.cubewardenAttach = (state: Project, cardsById: Record<string, Card>, hooks: Ho
 const names = (ch: { add?: string[]; remove?: string[] }) =>
   [ch.add?.length ? "add " + ch.add.join(", ") : "", ch.remove?.length ? "remove " + ch.remove.join(", ") : ""].filter(Boolean).join("; ");
 
-function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) => (() => void) | void, refs?: () => ReferenceState[], aboutParts?: () => AboutParts) {
+function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) => (() => void) | void, refs?: () => ReferenceState[], aboutParts?: () => AboutParts, csvTags?: () => boolean) {
   /** Records an undo step, runs the change, and drops the step if the change throws. */
   const undoable = <T>(label: string, f: () => T): T => {
     const drop = before(label);
@@ -169,6 +171,7 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
     removeArchetype: (id: string) => undoable(`remove archetype ${id}`, () => ws.removeArchetype(id)),
     settings: () => ws.settings(),
     setSettings: (s: Parameters<typeof ws.setSettings>[0]) => undoable("cube settings", () => ws.setSettings(s)),
+    csv: (o: { tags?: boolean; maybeboard?: boolean } = {}) => ws.csv({ tags: csvTags ? csvTags() : true, ...o }),
     about: (parts?: AboutParts) => ws.about({ ...(aboutParts?.() ?? {}), ...parts }),
     aboutSettings: () => ws.aboutSettings(),
     setAboutSettings: (a: Parameters<typeof ws.setAboutSettings>[0]) => undoable("About for CubeCobra", () => ws.setAboutSettings(a)),
@@ -210,6 +213,9 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   rate comes from, else the newest allowed set
   maybeboard({add, remove})       candidates kept aside (CubeCobra's maybeboard)
   changes()                       adds/removes against the imported list, with a changelist
+  csv({tags, maybeboard})         the whole list as a CSV for CubeCobra's "Replace with CSV", the same text as the
+                                  page's Download CSV: the cube, then the maybeboard (maybeboard column true; false
+                                  leaves it out), tags = one per mechanic a card matches (default: the page's checkbox)
   rules() / setRule({id, name, scope, text, priority}) / removeRule(id)
   mechanics() / setMechanic({id, name, scope: "color:W" | "archetype:<id>", text, priority}) / removeMechanic(id)
   archetypes()                    every archetype: {id, name, colors, description, mechanics: [ids], rules: [ids of
@@ -223,7 +229,7 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   official rule (e.g. setSettings({xValue: 2}): {X}{G}{G} is 4)
   about({cube, star, gold, footer, colors, archetypes, mechanics, numbers, rules, saveRules})   (a Promise) the About
                                   text to paste into the cube on CubeCobra, from the page's checkboxes unless given:
-                                  cube: the intro first, star: the archetype star image, gold: each
+                                  cube: the intro first, star: the archetype star image (left out while it has no address), gold: each
                                   archetype's gold and hybrid cards as CubeCobra card images ([[!Name|id]] in <<…>>),
                                   footer: last line "Made with cubewarden" (default true), saveRules: the hidden line
   aboutSettings() / setAboutSettings({intro, starImage})   the About's intro (the cube's description, plain
@@ -267,11 +273,13 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_use_allowed_printings", description: "Switch cards to a printing in the allowed sets (the set their win rate comes from, else the newest allowed set): the named cards, or every card shown outside them", inputSchema: { type: "object", properties: { cards: names } }, run: (a: { cards?: string[] }) => api.useAllowedPrintings(a.cards) },
     { name: "cubewarden_settings", description: "Cube-wide settings: xValue (\"X counts as\") = what each {X} in a mana cost counts in mana value, 0 = the official rule", inputSchema: { type: "object", properties: {} }, run: () => api.settings() },
     { name: "cubewarden_set_settings", description: "Change cube-wide settings: xValue (\"X counts as\"), a whole number from 0, is what each {X} in a mana cost counts in mana value (mv, spellmv, curves, avg, sorting)", inputSchema: { type: "object", properties: { xValue: { type: "integer", minimum: 0 } } }, run: (a: { xValue?: number }) => api.setSettings(a) },
-    { name: "cubewarden_about", description: "The About text to paste into the cube on CubeCobra (markdown). Parts default to the page's checkboxes: cube (the intro), star (archetype star image), colors, archetypes, mechanics, gold (each archetype's gold and hybrid cards as card images), numbers, rules, footer (\"Made with cubewarden\" link), saveRules (hidden rules line)", inputSchema: { type: "object", properties: Object.fromEntries(["cube", "star", "colors", "archetypes", "mechanics", "gold", "numbers", "rules", "footer", "saveRules"].map((k) => [k, { type: "boolean" }])) },
+    { name: "cubewarden_about", description: "The About text to paste into the cube on CubeCobra (markdown). Parts default to the page's checkboxes: cube (the intro), star (archetype star image, left out while it has no address), colors, archetypes, mechanics, gold (each archetype's gold and hybrid cards as card images), numbers, rules, footer (\"Made with cubewarden\" link), saveRules (hidden rules line)", inputSchema: { type: "object", properties: Object.fromEntries(["cube", "star", "colors", "archetypes", "mechanics", "gold", "numbers", "rules", "footer", "saveRules"].map((k) => [k, { type: "boolean" }])) },
       run: (a: AboutParts) => api.about(a) },
     { name: "cubewarden_about_settings", description: "The About's intro (the cube's description, first in the About) and the https address of the archetype star image", inputSchema: { type: "object", properties: {} }, run: () => api.aboutSettings() },
     { name: "cubewarden_set_about_settings", description: "Change the About's intro (markdown, \"\" to clear) or the star image address (an http(s) URL where the downloaded star PNG is hosted, \"\" to remove)", inputSchema: { type: "object", properties: { intro: str, starImage: str } },
       run: (a: { intro?: string; starImage?: string }) => api.setAboutSettings(a) },
+    { name: "cubewarden_csv", description: "The whole list as a CSV for CubeCobra's \"Replace with CSV\", the same text as the page's Download CSV: the cube, then the maybeboard (maybeboard column true; maybeboard: false leaves it out), tags: one per mechanic a card matches (default: the page's checkbox)", inputSchema: { type: "object", properties: { tags: { type: "boolean" }, maybeboard: { type: "boolean" } } },
+      run: (a: { tags?: boolean; maybeboard?: boolean }) => api.csv(a) },
     { name: "cubewarden_changes", description: "Cards added and removed against the imported list", inputSchema: { type: "object", properties: {} }, run: () => api.changes() },
     { name: "cubewarden_syntax", description: "Filter and rule syntax", inputSchema: { type: "object", properties: {} }, run: () => api.syntax() },
   ];

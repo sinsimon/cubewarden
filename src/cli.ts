@@ -9,7 +9,6 @@ import { resolve } from "node:path";
 import type { Card } from "./model.ts";
 import { archetypeWrText } from "./archetype-wr.ts";
 import { fetchCubeCobra } from "./cubecobra.ts";
-import { exportCsv, mechanicTags } from "./export.ts";
 import { withManaValue } from "./mana-value.ts";
 import { points } from "./fields.ts";
 import { printingLabel } from "./printing.ts";
@@ -246,7 +245,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "export": {
         if (rest[0] !== "csv") throw new UsageError("use: export csv");
         const w = await load();
-        io.write(exportCsv(w.project.current, w.cardsById, { tags: mechanicTags(w.project.config, w.report()), maybeboard: w.project.maybeboard }) + "\n");
+        io.write(w.csv() + "\n");
         return 0;
       }
       case "import": {

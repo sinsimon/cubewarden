@@ -8,7 +8,7 @@ import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
 import { colorSet, WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Excluded, type Report, type Result, type SharedSummary } from "./evaluate.ts";
-import { changelist, diff, type Diff } from "./export.ts";
+import { changelist, diff, exportCsv, mechanicTags, type Diff } from "./export.ts";
 import { aboutMarkdown, type AboutOptions } from "./about.ts";
 import { matches, metricOf, type MatchContext } from "./filter.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
@@ -501,6 +501,15 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       }
       notify();
       return api.settings();
+    },
+
+    /**
+     * The whole list as a CSV for CubeCobra's "Replace with CSV": the cube, then the maybeboard (maybeboard column
+     * true), each card with one tag per mechanic it matches. tags / maybeboard: false leave them out.
+     */
+    csv(o: { tags?: boolean; maybeboard?: boolean } = {}): string {
+      const mb = o.maybeboard === false ? [] : (project.maybeboard ?? []).filter((id) => cardsById[id]);
+      return exportCsv(project.current, cardsById, { maybeboard: mb, ...(o.tags === false ? {} : { tags: mechanicTags(project.config, report()) }) });
     },
 
     /** The intro and star image address the About for CubeCobra uses. */

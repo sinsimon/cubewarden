@@ -533,6 +533,9 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .about-extra:empty{display:none}
 .about-extra .fld{display:flex;flex-direction:column;gap:5px}.about-extra .fld>label{font-weight:600;font-size:12.5px}
 .about-extra .help{font-size:12px}
+.star-warn[hidden],.star-warn-line[hidden]{display:none}
+.star-warn{color:var(--near);font-size:11.5px;font-weight:600;margin-left:4px}
+.star-warn-line{color:var(--near);font-size:12px;font-weight:600}
 .desc-md .mdimg{display:block;max-width:100%;height:auto;border-radius:8px;border:1px solid var(--line)}
 .desc-md .mdcards{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.desc-md .mdcards img{width:88px;border-radius:4.5px}
 .desc-md .mdcards span{font-size:11px;border:1px dashed var(--line-2);border-radius:4px;padding:4px 6px}
@@ -3073,7 +3076,7 @@ function renderChanges() {
       try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch (e) { done(false); }
     } }, "Copy changelist"),
     h("button", { class: "btn", type: "button", onclick: () => {
-      const csv = E.exportCsv(S.current, byId, Object.assign({ maybeboard: (S.maybeboard || []).filter((id) => byId[id]) }, U.csvTags !== false ? { tags: E.mechanicTags(S.config, R) } : {}));
+      const csv = window.cubewarden.csv(); // the same text agents get: the maybeboard, and tags as the checkbox says
       const a = h("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv" })), download: E.slug(S.config.cube.name || "cube") + ".csv" });
       document.body.append(a); a.click(); a.remove();
       S.exportedSig = diffSig(diffNow()); save(); renderTop(); renderDrawer(); toast(`Downloaded CSV with ${S.current.length} cards`);
@@ -3475,7 +3478,8 @@ function aboutMarkdown(forPreview) {
   const o = aboutOpts(), cfg = S.config, out = [];
   out.push(`# ${cfg.cube.name || "My cube"}`, "");
   if (o.cube && (cfg.cube.description || "").trim()) out.push(cfg.cube.description.trim(), "");
-  if (o.star) out.push(E.starImageLine(cfg.cube.starImage), "");
+  const star = o.star ? E.starImageLine(cfg.cube.starImage) : ""; // no address: no star, and never an instruction
+  if (star) out.push(star, "");
   if (o.colors) {
     const cols = cfg.colors.filter((c) => (c.description || "").trim() || (o.numbers && (c.mechanics || []).length));
     if (cols.length) {
@@ -3567,14 +3571,14 @@ function renderAbout() {
   const checkVal = $("#checkTa") ? $("#checkTa").value : "", checkOpen = !!($(".check-block") && $(".check-block").open), checkOut = $("#checkOut") ? $("#checkOut").innerHTML : "";
   const o = aboutOpts(), text = aboutMarkdown(), url = S.config.cube.starImage || "";
   box.innerHTML = `<div class="ov-card"><h3><span>About for CubeCobra</span><span class="muted" style="font-weight:400;font-size:12px">Paste it on CubeCobra: your cube's About, Edit Primer, first tab (the overview shows it too)</span></h3>
-    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${(k === "mechanics" || k === "gold") && !o.archetypes ? "disabled" : ""}>${l}</label>`).join("")}
+    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${(k === "mechanics" || k === "gold") && !o.archetypes ? "disabled" : ""}>${l}${k === "star" && o.star ? `<span class="star-warn" title="Add the image address below: until then the star is left out of the About" ${E.starImageLine(url) ? "hidden" : ""}>⚠ no image address</span>` : ""}</label>`).join("")}
       <span class="spacer"></span><button class="btn primary sm" data-about-act="copy">Copy About for CubeCobra</button></div>
     <div class="about-extra">
       ${o.cube ? `<div class="fld about-intro"><label for="aboutIntro">Intro, first in the About</label><textarea class="txt" id="aboutIntro" rows="3" placeholder="What the cube is, how it drafts, what to look for. Markdown." aria-label="Intro">${esc(S.config.cube.description || "")}</textarea><span class="help muted">The cube's description: also shown under the cube's title in the workbench.</span></div>` : ""}
       ${o.star ? `<div class="fld about-star"><label for="aboutStarUrl">Star image</label>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-about-act="star-png">Download PNG</button><button class="btn sm ghost" data-about-act="star-svg">SVG</button>
           <input class="txt" id="aboutStarUrl" style="flex:1;min-width:220px" type="url" placeholder="https://i.imgur.com/….png" value="${esc(url)}" aria-label="Star image address"></div>
-        <span class="help muted">CubeCobra shows images only from an https address on another site, never an uploaded file: download the PNG (archetype names, no numbers), upload it where it gets a public address (Imgur, or drag it into a GitHub issue or gist), and paste the image address here.${url ? "" : " Until then the About holds a line saying so."}</span></div>` : ""}
+        <span class="help muted">CubeCobra shows images only from an https address on another site, never an uploaded file: download the PNG (archetype names, no numbers), upload it where it gets a public address (Imgur, or drag it into a GitHub issue or gist), and paste the image address here.</span><span class="star-warn-line" ${E.starImageLine(url) ? "hidden" : ""}>⚠ No image address yet: the star is left out of the About until you paste one.</span></div>` : ""}
       ${o.gold && o.archetypes ? `<p class="help muted" style="margin:0">Gold cards: the cube's cards whose colours are exactly each archetype's, as CubeCobra card images (<code>[[!Name|id]]</code> in a <code>&lt;&lt;…&gt;&gt;</code> row), gold first, then hybrid (like the rules' <code>c=scope -is:hybrid</code> and <code>is:hybrid</code>). CubeCobra draws the images itself: nothing to upload.</p>` : ""}
     </div>
     <div class="about-panes"><div class="about-prev desc-md">${md(text)}</div><textarea class="txt about-raw" readonly aria-label="Markdown for CubeCobra">${esc(text)}</textarea></div>
@@ -3588,6 +3592,8 @@ function updateAboutText() {
   const text = aboutMarkdown(), prev = $("#about .about-prev"), raw = $("#about .about-raw");
   if (prev) prev.innerHTML = md(text);
   if (raw) raw.value = text;
+  const noStar = !E.starImageLine(S.config.cube.starImage);
+  document.querySelectorAll("#about .star-warn, #about .star-warn-line").forEach((w) => (w.hidden = !noStar));
   refreshRulesBlock().then((changed) => {
     const b = $("#about .block-raw"); if (changed && b) b.value = aboutOpts().saveMode === "primer" ? rulesBlock.fenced : rulesBlock.hidden;
     if (changed && raw) raw.value = aboutMarkdown();
@@ -3598,8 +3604,8 @@ $("#overview").addEventListener("input", (e) => {
   if (e.target.id === "aboutIntro") S.config.cube.description = e.target.value.trim();
   else if (e.target.id === "aboutStarUrl") {
     const v = e.target.value.trim();
-    if (v && !/^https?:\/\/\S+$/i.test(v)) return; // half typed: the change event says what is wrong
-    if (v) S.config.cube.starImage = v; else delete S.config.cube.starImage;
+    // Half typed or not http(s): no address yet (the star stays out); the change event says what is wrong.
+    if (v && /^https?:\/\/\S+$/i.test(v)) S.config.cube.starImage = v; else delete S.config.cube.starImage;
   } else return;
   save(); updateAboutText();
 });
@@ -3834,6 +3840,7 @@ async function importFromCubeCobra(text) {
     changed: () => { save(); recompute(); renderAll(); if (drawerKind === "changes") renderDrawer(); },
     refs: refStates,
     aboutParts,
+    csvTags: () => U.csvTags !== false,
   });
   if (!S.started) renderFirstRun("import");
 })();

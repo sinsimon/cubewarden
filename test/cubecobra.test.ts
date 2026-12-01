@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   aboutMarkdown, cardImageRow, changelist, cubeCobraListUrl, decodeRules, diff, encodeRules, evaluate, exportCsv, goldCards, parseFilter, readCubeCobra,
-  STAR_PLACEHOLDER, type Card, type Config,
+  type Card, type Config,
 } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
 
@@ -146,10 +146,12 @@ describe("the star and the gold cards in the About", () => {
     expect(md).toContain("# Test cube\n\nA test.\n\n![Archetype star](https://i.imgur.com/star.png)\n\n## Archetypes");
   });
 
-  it("says where the image goes while the star has no address yet", async () => {
+  it("leaves the star out while it has no address: no instruction ever reaches CubeCobra", async () => {
     const md = await aboutMarkdown(CFG, report, { star: true, saveRules: false });
-    expect(md).toContain("A test.\n\n" + STAR_PLACEHOLDER + "\n\n## Archetypes");
-    expect(STAR_PLACEHOLDER).toMatch(/image address/);
+    expect(md).toContain("# Test cube\n\nA test.\n\n## Archetypes");
+    expect(md).not.toMatch(/star/i);
+    const bad = { ...CFG, cube: { ...CFG.cube, starImage: "star.png" } };
+    expect(await aboutMarkdown(bad, report, { star: true, saveRules: false })).not.toMatch(/star/i);
   });
 });
 

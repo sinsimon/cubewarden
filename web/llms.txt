@@ -46,9 +46,12 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   (the cube's description, markdown, first in the About; `""` clears it) and the https address of the uploaded star
   image (`""` removes it; CubeCobra shows no other kind of image). `await cubewarden.about({ cube, star, colors,
   archetypes, mechanics, gold, numbers, rules, footer, saveRules })` returns the About text to paste into the cube,
-  each part defaulting to the page's checkboxes: `star` the archetype star image (a placeholder line until it has an
-  address), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
+  each part defaulting to the page's checkboxes: `star` the archetype star image (left out until it has an address:
+  the About never carries instructions), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
   `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.
+- `cubewarden.csv({ tags, maybeboard })`: the whole list as a CSV for CubeCobra's "Replace with CSV", the same text
+  as the page's Download CSV: the cube, then the maybeboard (`maybeboard` column `true`; `maybeboard: false` leaves it
+  out), `tags` one per mechanic a card matches, by default as the page's checkbox says.
 - `cubewarden.syntax()`: the filter and rule syntax. `cubewarden.help()`: this list.
 
 Where the browser supports WebMCP (`document.modelContext`), the same operations are registered as tools named
@@ -56,7 +59,7 @@ Where the browser supports WebMCP (`document.modelContext`), the same operations
 `cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_archetypes`,
 `cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_changes`,
 `cubewarden_maybeboard`, `cubewarden_printings`, `cubewarden_set_printing`, `cubewarden_printing_issues`,
-`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_about`,
+`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_csv`, `cubewarden_about`,
 `cubewarden_about_settings`, `cubewarden_set_about_settings`, `cubewarden_syntax`.
 
 Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule`, `setArchetype`,

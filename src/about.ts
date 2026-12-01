@@ -17,8 +17,6 @@ import { toScryfall, type ScryfallScope } from "./scryfall.ts";
 export const REPO_URL = "https://github.com/sinsimon/cubewarden";
 /** The hosted page, linked from the About's last line. */
 export const SITE_URL = "https://cubewarden.vercel.app";
-/** Stands in for the star image until the cube has its address: CubeCobra shows only images from an http(s) address. */
-export const STAR_PLACEHOLDER = "*Archetype star: download the image from cubewarden, upload it where it gets an https address, and paste that image address into cubewarden.*";
 export const FOOTER = `Made with [cubewarden](${SITE_URL})`;
 const COLOR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colourless", L: "Lands" };
 
@@ -38,7 +36,7 @@ export interface AboutOptions {
   cubeId?: string | null;
   /** Allowed sets, added to Scryfall links. */
   sets?: string[];
-  /** The archetype star as an image (config.cube.starImage), or a line saying where it goes while it has no address. */
+  /** The archetype star as an image from config.cube.starImage; left out while there is no http(s) address. */
   star?: boolean;
   /** Each archetype's gold and hybrid cards as card images; needs cards. */
   gold?: boolean;
@@ -65,9 +63,9 @@ export function cardImageRow(cards: Card[]): string {
   return "<<" + cards.map((c) => `[[!${c.name.replace(/[[\]|]/g, "")}${c.scryfallId ? "|" + c.scryfallId : ""}]]`).join("") + ">>";
 }
 
-/** The star image line: the image from its address, or the placeholder. */
+/** The star image line from its address, or "" when there is no http(s) address (nothing goes to CubeCobra then). */
 export function starImageLine(url: string | null | undefined): string {
-  return url && /^https?:\/\//i.test(url.trim()) ? `![Archetype star](${mdUrl(url.trim())})` : STAR_PLACEHOLDER;
+  return url && /^https?:\/\/\S+$/i.test(url.trim()) ? `![Archetype star](${mdUrl(url.trim())})` : "";
 }
 
 /** The gold and hybrid rows under an archetype, each with its label, or nothing. */
@@ -116,7 +114,8 @@ export async function aboutMarkdown(config: Config, report: Report, opts: AboutO
   const o: AboutOptions = { cube: true, colors: true, archetypes: true, mechanics: true, numbers: false, rules: false, saveRules: true, footer: true, ...opts };
   const out: string[] = [`# ${config.cube.name || "My cube"}`, ""];
   if (o.cube && config.cube.description?.trim()) out.push(config.cube.description.trim(), "");
-  if (o.star) out.push(starImageLine(config.cube.starImage), "");
+  const star = o.star ? starImageLine(config.cube.starImage) : "";
+  if (star) out.push(star, "");
   if (o.colors) {
     const cols = config.colors.filter((c) => c.description?.trim() || (o.numbers && c.mechanics?.length));
     if (cols.length) {

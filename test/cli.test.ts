@@ -192,7 +192,7 @@ describe("cubewarden CLI", () => {
     expect(r.out).toMatch(/Unknown filter "foo"/);
     expect((await cli(dir, "nonsense")).out).toMatch(/Unknown command "nonsense"/);
   });
-  it("about --gold --star writes the archetypes' gold cards as card images and the star placeholder; --no-footer drops the link", async () => {
+  it("about --gold --star writes the archetypes' gold cards as card images, no star without its address; --no-footer drops the link", async () => {
     const dir = setup();
     const p = JSON.parse(readFileSync(join(dir, "cubewarden.json"), "utf8"));
     p.current.push("WU1", "WU2");
@@ -200,7 +200,7 @@ describe("cubewarden CLI", () => {
     const r = await cli(dir, "about", "--gold", "--star");
     expect(r.code).toBe(0);
     expect(r.out).toContain("### Azorius Flyers {W}{U}\n\n- Flyers\n\n**Gold cards**\n\n<<[[!WU1]]>>\n\n**Hybrid cards**\n\n<<[[!WU2]]>>");
-    expect(r.out).toContain("*Archetype star:");
+    expect(r.out).not.toMatch(/star/i); // no image address yet: no star line at all
     expect(r.out).toContain("Made with [cubewarden](https://cubewarden.vercel.app)");
     expect((await cli(dir, "about", "--no-footer")).out).not.toContain("Made with");
   });
