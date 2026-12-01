@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/cli.ts";
-import { createWorkspace, exportCsv, type Card, type Printing, type Project } from "../src/index.ts";
+import { createWorkspace, exportCsv, withScryfallPrintings, type Card, type Printing, type Project } from "../src/index.ts";
 import { mergeCards } from "../src/hosted.ts";
 import { card, config, rule } from "./fixtures/cards.ts";
 
@@ -37,7 +37,8 @@ function project(withSetRule = true): Project {
     config: config({ rules: withSetRule ? [rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)")] : [] }),
   };
 }
-const row = (csv: string, name: string) => csv.split("\n").find((l) => l.startsWith(`"${name}"`))!.split(",");
+/** A CSV row's columns (the name may hold a comma; the other columns here do not). */
+const row = (csv: string, name: string) => [name, ...csv.split("\n").find((l) => l.startsWith(`"${name}",`))!.slice(name.length + 3).split(",")];
 
 describe("printings: a project without chosen printings", () => {
   it("shows and exports each card in the printing the data has (the CubeCobra list's), as before", () => {
@@ -210,5 +211,141 @@ describe("printings on the hosted page", () => {
     expect(w.cardsById.MYM).toMatchObject({ set: "fdn", number: "143", image: FDN.image });
     // Without a CubeCobra list: the newest set file's printing, as before.
     expect(mergeCards(shards, index)[0]).toMatchObject({ set: "tmt", number: "61" });
+  });
+});
+
+describe("printings the card data lacks, from Scryfall", () => {
+  // The card data carries only the allowed sets' printings: Aurelia is FDN 651 there. Scryfall's MAR 86 is the same card
+  // (oracle id) under another printed name, "Monica, the Marvel" (recorded answer, trimmed).
+  const ORACLE = "0f5a3a09-2f07-4774-9e0f-e99d9a444166";
+  const FDN_AURELIA = p("fdn", "651");
+  const MAR_86 = {
+    object: "card", id: "ef2efb63-2bc4-4808-9ded-ba93d89dedea", oracle_id: ORACLE, name: "Aurelia, the Warleader",
+    flavor_name: "Monica, the Marvel", layout: "normal", set: "mar", set_type: "masterpiece", collector_number: "86", rarity: "mythic",
+    released_at: "2026-09-25", image_uris: { normal: "https://cards.scryfall.io/normal/front/e/f/ef2efb63-2bc4-4808-9ded-ba93d89dedea.jpg" },
+  };
+  const OTHER = { ...MAR_86, id: "other-id", oracle_id: "another-oracle", name: "Monica's Friend", collector_number: "87" };
+  const NOT_FOUND = { object: "error", code: "not_found", status: 404, details: "No card found with the given ID or set code and collector number." };
+  const answers: Record<string, [number, unknown]> = {
+    "https://api.scryfall.com/cards/mar/86": [200, MAR_86],
+    "https://api.scryfall.com/cards/mar/87": [200, OTHER],
+    "https://api.scryfall.com/cards/mar/9999": [404, NOT_FOUND],
+    "https://api.scryfall.com/cards/mar/500": [503, { object: "error" }],
+  };
+  function fakeScryfall() {
+    const calls: string[] = [];
+    const f = (async (url: string) => {
+      calls.push(String(url));
+      const u = new URL(String(url));
+      if (u.pathname === "/cards/search") {
+        return u.searchParams.get("q") === `oracleid:${ORACLE} e:mar` ? Response.json({ object: "list", data: [MAR_86] }) : Response.json(NOT_FOUND, { status: 404 });
+      }
+      const [status, body] = answers[String(url)] ?? [404, NOT_FOUND];
+      return Response.json(body, { status });
+    }) as unknown as typeof fetch;
+    return { fetch: f, calls };
+  }
+  function aureliaCards(): Record<string, Card> {
+    return {
+      ...cards(),
+      [ORACLE]: card(ORACLE, { name: "Aurelia, the Warleader", type: "Legendary Creature — Angel", ...FDN_AURELIA, printSets: ["fdn"], printings: [FDN_AURELIA],
+        rarity: "mythic", wrSet: "fdn", wrDelta: 2.5, wrRaw: 0.58 }),
+    };
+  }
+  function aureliaProject(): Project {
+    const pr = project();
+    pr.maybeboard = [ORACLE];
+    return pr;
+  }
+
+  it("shows a maybeboard card in a printing outside the allowed sets, for display, image and CSV, keeping its win rate", async () => {
+    const w = createWorkspace(aureliaProject(), aureliaCards());
+    const before = w.check();
+    expect(() => w.setPrinting("Aurelia, the Warleader", "mar", "86")).toThrow(/No MAR 86 printing of "Aurelia, the Warleader" in the card data \(it has FDN 651\)/);
+    const s = fakeScryfall();
+    const r = await withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", "mar", "86"), { fetch: s.fetch });
+    expect(s.calls).toEqual(["https://api.scryfall.com/cards/mar/86"]);
+    expect(r).toMatchObject({ name: "Aurelia, the Warleader", printing: { set: "mar", number: "86" }, allowed: false });
+    expect(w.cardsById[ORACLE]).toMatchObject({ set: "mar", number: "86", scryfallId: MAR_86.id, image: MAR_86.image_uris.normal });
+    expect(w.project.printings?.[ORACLE]).toEqual({ set: "mar", number: "86", scryfallId: MAR_86.id, image: MAR_86.image_uris.normal });
+    // The same card: rules, filters and win rates do not move.
+    expect(w.cardsById[ORACLE]).toMatchObject({ printSets: ["fdn"], wrSet: "fdn", wrDelta: 2.5, wrRaw: 0.58, rarity: "mythic" });
+    expect(w.check()).toEqual(before);
+    expect(w.printingIssues().find((i) => i.id === ORACLE)).toMatchObject({ board: "maybeboard", printing: { set: "mar", number: "86" }, fix: { set: "fdn", number: "651" } });
+    const csv = w.csv({ tags: false });
+    expect(row(csv, "Aurelia, the Warleader").slice(4, 6)).toEqual(["mar", "86"]);
+    expect(w.printings("Aurelia, the Warleader").options.map((x) => [x.label, x.allowed, x.shown])).toEqual([["FDN 651", true, false], ["MAR 86", false, true]]);
+    // Known now: switching back and forth needs no lookup.
+    w.setPrinting("Aurelia, the Warleader", "fdn");
+    w.setPrinting("Aurelia, the Warleader", "mar", "86");
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it("keeps the printing with the project: a fresh page shows it from the saved file", async () => {
+    const w = createWorkspace(aureliaProject(), aureliaCards());
+    await withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", "mar", "86"), { fetch: fakeScryfall().fetch });
+    const saved: Project = JSON.parse(JSON.stringify(w.project));
+    const again = createWorkspace(saved, aureliaCards());
+    expect(again.cardsById[ORACLE]).toMatchObject({ set: "mar", number: "86", image: MAR_86.image_uris.normal });
+    expect(row(again.csv({ tags: false }), "Aurelia, the Warleader").slice(4, 6)).toEqual(["mar", "86"]);
+    expect(again.printings("Aurelia, the Warleader").options.find((x) => x.shown)?.label).toBe("MAR 86");
+    // Choosing it again by set alone finds it without Scryfall.
+    again.setPrinting("Aurelia, the Warleader", "fdn");
+    expect(again.setPrinting("Aurelia, the Warleader", "mar").printing).toMatchObject({ set: "mar", number: "86" });
+  });
+
+  it("adds a card in such a printing with Name (SET) number, to the maybeboard or the cube", async () => {
+    const pr = project();
+    const w = createWorkspace(pr, aureliaCards());
+    const s = fakeScryfall();
+    await withScryfallPrintings(() => w.maybeboard({ add: ["Aurelia, the Warleader (MAR) 86"] }), { fetch: s.fetch });
+    expect(w.project.maybeboard).toEqual([ORACLE]);
+    expect(w.cardsById[ORACLE]).toMatchObject({ set: "mar", number: "86" });
+    w.maybeboard({ remove: ["Aurelia, the Warleader"] });
+    const tried = await withScryfallPrintings(() => w.tryChanges({ add: ["Aurelia, the Warleader (MAR) 86"] }), { fetch: s.fetch });
+    expect(tried.size.after).toBe(tried.size.before + 1);
+    await withScryfallPrintings(() => w.applyChanges({ add: ["Aurelia, the Warleader (MAR) 86"] }), { fetch: s.fetch });
+    expect(w.project.current).toContain(ORACLE);
+    expect(w.cardsById[ORACLE]).toMatchObject({ set: "mar", number: "86" });
+  });
+
+  it("finds the printing by set alone (the card's first in that set)", async () => {
+    const w = createWorkspace(aureliaProject(), aureliaCards());
+    const s = fakeScryfall();
+    const r = await withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", "mar"), { fetch: s.fetch });
+    expect(r.printing).toMatchObject({ set: "mar", number: "86" });
+    expect(s.calls[0]).toContain("/cards/search?");
+  });
+
+  it("says when Scryfall has no such printing, it is another card, or Scryfall fails, and changes nothing", async () => {
+    const w = createWorkspace(aureliaProject(), aureliaCards());
+    const { fetch } = fakeScryfall();
+    const set = (s: string, n?: string) => withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", s, n), { fetch });
+    await expect(set("mar", "9999")).rejects.toThrow("Scryfall has no MAR 9999 printing (no card with that set and collector number)");
+    await expect(set("mar", "87")).rejects.toThrow('MAR 87 on Scryfall is "Monica\'s Friend", not "Aurelia, the Warleader"');
+    await expect(set("mar", "500")).rejects.toThrow(/Scryfall answered 503 looking up MAR 500/);
+    await expect(set("dsk")).rejects.toThrow('Scryfall has no DSK printing of "Aurelia, the Warleader"');
+    const down = (async () => { throw new TypeError("fetch failed"); }) as unknown as typeof fetch;
+    await expect(withScryfallPrintings(() => w.setPrinting("Aurelia, the Warleader", "mar", "86"), { fetch: down })).rejects.toThrow(/Could not reach Scryfall to look up MAR 86/);
+    expect(w.project.printings).toBeUndefined();
+    expect(w.cardsById[ORACLE]).toMatchObject({ set: "fdn", number: "651" });
+    // A printing the data has needs no Scryfall: the answer comes right away.
+    expect(withScryfallPrintings(() => w.setPrinting("Make Your Move", "fdn"), { fetch: down })).toMatchObject({ printing: { set: "fdn" } });
+  });
+
+  it("from the command line: printing and apply look the printing up on Scryfall", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "cubewarden-"));
+    writeFileSync(join(dir, "cubewarden.json"), JSON.stringify(project()));
+    writeFileSync(join(dir, "cards.json"), JSON.stringify(Object.values(aureliaCards())));
+    const s = fakeScryfall();
+    let out = "";
+    const io = { cwd: dir, write: (x: string) => (out += x), fetch: s.fetch };
+    expect(await run(["apply", "--add", "Aurelia, the Warleader (MAR) 86"], io)).toBe(0);
+    const saved: Project = JSON.parse(readFileSync(join(dir, "cubewarden.json"), "utf8"));
+    expect(saved.printings?.[ORACLE]).toMatchObject({ set: "mar", number: "86" });
+    expect(row(await (async () => { out = ""; await run(["export", "csv"], io); return out; })(), "Aurelia, the Warleader").slice(4, 6)).toEqual(["mar", "86"]);
+    out = "";
+    expect(await run(["printing", "Aurelia, the Warleader", "mar", "87"], io)).toBe(2);
+    expect(out).toMatch(/MAR 87 on Scryfall is "Monica's Friend"/);
   });
 });

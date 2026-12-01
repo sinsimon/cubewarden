@@ -65,7 +65,9 @@ your rules, so importing the cube again restores them.
 
 Each card in the cube or the maybeboard is shown and exported in one printing (set and collector number): the one
 in your CubeCobra list until you pick another. Click a card's set in the table, or "Printing: … ▾" with one card
-selected, to choose among the printings in the card data. With an "every card" set rule, cards shown in a set it does
+selected, to choose among the printings in the card data, or "Other printing (set and number)…" for any printing of
+the card on Scryfall (a Commander or Universes Beyond one the card data lacks): it changes the image and the CSV, never
+the win rate. With an "every card" set rule, cards shown in a set it does
 not allow (say a Commander reprint) are marked ⚠, and "⚠ n printings outside your sets" above the table switches them
 all to an allowed printing: the set their win rate comes from, else the newest allowed set. The printing never changes
 what the rules count. CubeCobra gets the new printings with "Replace with CSV" (Changes → Download CSV).

@@ -28,6 +28,11 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   `cubewarden.printingIssues()` lists cards shown outside those sets and `cubewarden.useAllowedPrintings()` switches
   them all (or `useAllowedPrintings([names])` some) to an allowed printing: the set their win rate comes from, else
   the newest allowed set.
+- Any real printing: a printing the card data lacks (the data carries the allowed sets' printings) is looked up on
+  Scryfall, e.g. `setPrinting("Aurelia, the Warleader", "mar", "86")` or `"Aurelia, the Warleader (MAR) 86"` in
+  `applyChanges`/`maybeboard`. It must be the same card (oracle id; another printed name is fine), is kept with the
+  project, and changes only the image and the CSV's set and collector number: the win rate stays the card's.
+  `setPrinting`, `applyChanges`, `tryChanges` and `maybeboard` return a Promise when they ask Scryfall: `await` them.
 - `cubewarden.maybeboard({ add, remove })`: cards kept aside (CubeCobra's maybeboard), listed with no arguments;
   `applyChanges({ remove, toMaybeboard: true })` moves cut cards there. They are not counted by any rule.
 - `cubewarden.rules()`, `cubewarden.setRule({ id, name, scope, text, priority })`, `cubewarden.removeRule(id)`.

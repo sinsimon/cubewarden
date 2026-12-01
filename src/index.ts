@@ -23,7 +23,8 @@ export {
 } from "./workspace.ts";
 export {
   allowedPrinting, allowedSets, basePrinting, choosePrinting, findPrinting, parsePrintingRef, printingChanges, printingIssues, printingLabel,
-  printingsOf, showPrintings, type PrintingChange, type PrintingIssue, type PrintingProject,
+  printingsOf, showPrintings, learnPrinting, MissingPrintingError, scryfallPrinting, withScryfallPrintings,
+  type PrintingChange, type PrintingIssue, type PrintingProject,
 } from "./printing.ts";
 export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./references.ts";
 export { SYNTAX_HELP } from "./syntax-help.ts";

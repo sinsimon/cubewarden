@@ -17,7 +17,10 @@ import { exportStarSvg, starArchetypes, starUrl } from "./star-svg.ts";
 import { FIELD, FIELDS, METRICS, pct } from "./fields.ts";
 import { applyXValue, configXValue, withManaValue } from "./mana-value.ts";
 import { FilterError, isCreature, isLand, matches, metricOf, validateFilter, type MatchContext } from "./filter.ts";
-import { allowedPrinting, allowedSets, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings } from "./printing.ts";
+import {
+  allowedPrinting, allowedSets, basePrinting, choosePrinting, learnPrinting, printingChanges, printingIssues, printingLabel, printingsOf, scryfallPrinting,
+  showPrintings, withScryfallPrintings,
+} from "./printing.ts";
 import { toScryfall } from "./scryfall.ts";
 import { slug } from "./slug.ts";
 import { spellCosts } from "./spell-costs.ts";
@@ -98,6 +101,7 @@ W.CubeEngine = {
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
   CARD_STATUSES, exportStarSvg, starArchetypes, starUrl, chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
+  learnPrinting, scryfallPrinting,
 };
 
 /** Hosted page: assemble the card data before the page's own scripts run. */
@@ -146,6 +150,9 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
     const drop = before(label);
     try { return f(); } catch (e) { if (drop) drop(); throw e; }
   };
+  /** A change that may name a printing the card data lacks: looked up on Scryfall first (then it returns a Promise).
+   *  Each attempt is its own undo step, dropped when it fails, so a lookup never leaves one behind. */
+  const changing = <T>(label: string, f: () => T): T | Promise<T> => withScryfallPrintings(() => undoable(label, f));
   return {
     check: () => ws.check(),
     explain: (id: string) => ws.explain(id),
@@ -155,14 +162,14 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
       const rc = refs ? referenceCounts(refs()) : null;
       return rc ? { ...res, refsOf: rc.of, cards: res.cards.map((c) => ({ ...c, refs: rc.count(c) })) } : res;
     },
-    tryChanges: (ch: Parameters<typeof ws.tryChanges>[0]) => ws.tryChanges(ch),
-    applyChanges: (ch: Parameters<typeof ws.applyChanges>[0]) => undoable(names(ch), () => ws.applyChanges(ch)),
+    tryChanges: (ch: Parameters<typeof ws.tryChanges>[0]) => withScryfallPrintings(() => ws.tryChanges(ch)),
+    applyChanges: (ch: Parameters<typeof ws.applyChanges>[0]) => changing(names(ch), () => ws.applyChanges(ch)),
     changes: () => ws.changes(),
     printings: (card: string) => ws.printings(card),
-    setPrinting: (card: string, set: string, number?: string) => undoable(`printing of ${card}`, () => ws.setPrinting(card, set, number)),
+    setPrinting: (card: string, set: string, number?: string) => changing(`printing of ${card}`, () => ws.setPrinting(card, set, number)),
     printingIssues: () => ws.printingIssues(),
     useAllowedPrintings: (cards?: string[]) => undoable(cards?.length ? `allowed printing of ${cards.join(", ")}` : "allowed printings", () => ws.useAllowedPrintings(cards)),
-    maybeboard: (ch?: Parameters<typeof ws.maybeboard>[0]) => (ch && (ch.add?.length || ch.remove?.length) ? undoable("maybeboard", () => ws.maybeboard(ch)) : ws.maybeboard()),
+    maybeboard: (ch?: Parameters<typeof ws.maybeboard>[0]) => (ch && (ch.add?.length || ch.remove?.length) ? changing("maybeboard", () => ws.maybeboard(ch)) : ws.maybeboard()),
     rules: () => ws.rules(),
     setRule: (r: Parameters<typeof ws.setRule>[0]) => undoable(`rule ${r.id}`, () => ws.setRule(r)),
     removeRule: (id: string) => undoable(`remove rule ${id}`, () => ws.removeRule(id)),
@@ -210,8 +217,15 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   tryChanges({add:[names], remove:[names]})   effect of a swap, nothing saved
   applyChanges({add, remove, toMaybeboard})   make the swap (the page saves and redraws); toMaybeboard keeps the removed cards aside;
                                   add "Name (SET)" or "Name (SET) 143" to add a card in that printing
-  printings(card)                 a cube or maybeboard card's printings in the card data, the allowed sets first
-  setPrinting(card, set, number?) show and export the card in that printing (e.g. setPrinting("Make Your Move", "fdn"))
+  printings(card)                 a cube or maybeboard card's printings (the card data's, and any taken from Scryfall),
+                                  the allowed sets first
+  setPrinting(card, set, number?) show and export the card in that printing (e.g. setPrinting("Make Your Move", "fdn"));
+                                  any real printing: one the card data lacks (setPrinting("Aurelia, the Warleader",
+                                  "mar", "86")) is looked up on Scryfall, must be the same card (oracle id), and is
+                                  kept with the project. Its win rate stays the card's; printingIssues() lists it when
+                                  it is outside the allowed sets
+  Scryfall lookups: setPrinting, applyChanges, tryChanges and maybeboard return a Promise when they look a printing up
+                                  on Scryfall (otherwise their result right away): await them
   printingIssues()                cards shown in a printing outside the sets of the cube's "every card" set rule
   useAllowedPrintings([cards])    switch those cards (or the ones named) to an allowed printing: the set their win
                                   rate comes from, else the newest allowed set
@@ -265,8 +279,8 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_search", description: "Cards outside the cube matching a filter (see cubewarden_syntax). sort: cubes (default), elo, picks, wr (WR Δ in points), wrraw, ata (17Lands average pick when taken, earliest first), mv, name. member:<mechanic>|any|primary|secondary needs a scope: a colour (W) or an archetype id. reverse: true sorts the other way (lowest first, cards with no data still last). source: \"maybeboard\" searches only the cards kept aside. With an archetype as scope each card has wrArchetype: its 17Lands GIH WR in decks of the archetype's main colours, delta in points above those decks; the filter can then use wrarch (that delta, e.g. wrarch>=2)", inputSchema: { type: "object", properties: { filter: str, scope: str, sort: str, reverse: { type: "boolean" }, limit: { type: "number" }, source: { type: "string", enum: ["all", "maybeboard"] } }, required: ["filter"] },
       run: (a: { filter: string; scope?: string; sort?: SortKey; reverse?: boolean; limit?: number; source?: SearchSource }) => api.search(a.filter, a) },
     { name: "cubewarden_try_changes", description: "Effect of adding/removing cards on every rule, without saving", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.tryChanges(a) },
-    { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },
-    { name: "cubewarden_maybeboard", description: "Cards kept aside (CubeCobra's maybeboard): add or remove candidates, or list them with no arguments", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.maybeboard(a) },
+    { name: "cubewarden_apply_changes", description: "Add/remove cards in the cube shown on this page; toMaybeboard keeps the removed cards in the maybeboard. \"Name (SET) 143\" adds a card in that printing, looked up on Scryfall when the card data lacks it", inputSchema: { type: "object", properties: { add: names, remove: names, toMaybeboard: { type: "boolean" } } }, run: (a: { add?: string[]; remove?: string[]; toMaybeboard?: boolean }) => api.applyChanges(a) },
+    { name: "cubewarden_maybeboard", description: "Cards kept aside (CubeCobra's maybeboard): add or remove candidates, or list them with no arguments. \"Name (SET) 143\" adds a card in that printing, looked up on Scryfall when the card data lacks it", inputSchema: { type: "object", properties: { add: names, remove: names } }, run: (a: { add?: string[]; remove?: string[] }) => api.maybeboard(a) },
     { name: "cubewarden_rules", description: "Every rule as text", inputSchema: { type: "object", properties: {} }, run: () => api.rules() },
     { name: "cubewarden_set_rule", description: "Add or change a rule written as text (see cubewarden_syntax; wr is the WR Δ in points, e.g. avg(wr, member:any) in 1..3.5; wrraw is the raw GIH WR in percent; wrarch is the WR in archetype in points, only in archetype rules, e.g. avg(wrarch, member:any) in 2..3.5; averages of wr, wrraw and wrarch leave out cards whose win rate has a warning: lowData, pickLate, pickEarly)", inputSchema: { type: "object", properties: { id: str, name: str, scope: str, text: str, priority: str }, required: ["id"] },
       run: (a: Parameters<typeof api.setRule>[0]) => api.setRule(a) },
@@ -277,8 +291,8 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_set_archetype", description: "Change an archetype's name, colours (2 to 5 of WUBRG, e.g. \"WB\") or notes, only the fields given; a new id creates an archetype (colours needed)", inputSchema: { type: "object", properties: { id: str, name: str, colors: str, description: str }, required: ["id"] },
       run: (a: Parameters<typeof api.setArchetype>[0]) => api.setArchetype(a) },
     { name: "cubewarden_remove_archetype", description: "Delete an archetype with its mechanics and the rules scoped to it (like the page's Delete)", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.removeArchetype(a.id) },
-    { name: "cubewarden_printings", description: "The printings (set and collector number) the card data has for a cube or maybeboard card, the cube's allowed sets first", inputSchema: { type: "object", properties: { card: str }, required: ["card"] }, run: (a: { card: string }) => api.printings(a.card) },
-    { name: "cubewarden_set_printing", description: "Show and export a cube or maybeboard card in another printing: set code, optionally collector number", inputSchema: { type: "object", properties: { card: str, set: str, number: str }, required: ["card", "set"] }, run: (a: { card: string; set: string; number?: string }) => api.setPrinting(a.card, a.set, a.number) },
+    { name: "cubewarden_printings", description: "The printings (set and collector number) known for a cube or maybeboard card (the card data's, and any taken from Scryfall), the cube's allowed sets first", inputSchema: { type: "object", properties: { card: str }, required: ["card"] }, run: (a: { card: string }) => api.printings(a.card) },
+    { name: "cubewarden_set_printing", description: "Show and export a cube or maybeboard card in another printing: set code, optionally collector number. A printing the card data lacks is looked up on Scryfall (same card, any set) and kept with the project; the win rate stays the card's", inputSchema: { type: "object", properties: { card: str, set: str, number: str }, required: ["card", "set"] }, run: (a: { card: string; set: string; number?: string }) => api.setPrinting(a.card, a.set, a.number) },
     { name: "cubewarden_printing_issues", description: "Cube and maybeboard cards shown in a printing outside the sets the cube's \"every card\" set rule allows, with the allowed printing to use", inputSchema: { type: "object", properties: {} }, run: () => api.printingIssues() },
     { name: "cubewarden_use_allowed_printings", description: "Switch cards to a printing in the allowed sets (the set their win rate comes from, else the newest allowed set): the named cards, or every card shown outside them", inputSchema: { type: "object", properties: { cards: names } }, run: (a: { cards?: string[] }) => api.useAllowedPrintings(a.cards) },
     { name: "cubewarden_settings", description: "Cube-wide settings: xValue (\"X counts as\") = what each {X} in a mana cost counts in mana value, 0 = the official rule", inputSchema: { type: "object", properties: {} }, run: () => api.settings() },

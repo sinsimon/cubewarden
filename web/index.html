@@ -1740,7 +1740,8 @@ function printingButton(ids) {
   const c = byId[ids[0]], off = offPrinting(c);
   return `<vaadin-button theme="small" data-act="printing" data-id="${esc(ids[0])}" aria-haspopup="menu" title="${esc(printingTitle(c))}">Printing: ${esc(printLabel(c))}${off ? " ⚠" : ""} ▾</vaadin-button>`;
 }
-/** The printings the card data has for a card, the allowed sets first; one click shows and exports it in that one. */
+/** The printings known for a card, the allowed sets first; one click shows and exports it in that one. "Other
+    printing…" takes any other by set and number (Scryfall). */
 function openPrintingMenu(btn, e, id) {
   const c = byId[id]; if (!c) return;
   const sets = setsAllowed(), ok = (p) => !sets || sets.includes(p.set.toLowerCase());
@@ -1751,6 +1752,8 @@ function openPrintingMenu(btn, e, id) {
     ...(fix ? [{ text: `Use an allowed printing (${E.printingLabel(fix)})`, go: () => pickPrinting(id, fix) }, { component: "hr" }] : []),
     ...opts.map((p) => ({ text: `${shown(p) ? "✓ " : ""}${E.printingLabel(p)}${sets && !ok(p) ? " · outside your sets" : ""}`, go: () => pickPrinting(id, p) })),
     ...(opts.length < 2 ? [{ text: "No other printing in the card data", disabled: true }] : []),
+    { component: "hr" },
+    { text: "Other printing (set and number)…", go: () => openOtherPrinting(id) },
   ];
   sibMenu.close && sibMenu.close();
   sibMenu.listenOn = btn;
@@ -1762,6 +1765,35 @@ function pickPrinting(id, p) {
   pushUndo("printing of " + c.name);
   try { E.choosePrinting(S, byId, id, p.set, p.number); } catch (err) { undoStack.pop(); toast(err.message); return; }
   afterChange(`${c.name}: ${from} → ${E.printingLabel(p)}`);
+}
+/** Any real printing of the card, by set code and collector number, looked up on Scryfall: for a printing the card
+    data lacks (a Commander or Universes Beyond one). Only the image, set and number change; the win rate stays. */
+function openOtherPrinting(id) {
+  const c = byId[id]; if (!c) return;
+  const w = { set: "", number: "" };
+  const msg = h("div", { class: "help", style: "font-size:12px" }, "The set code and collector number from Scryfall or the card itself, e.g. MAR 86.");
+  const go = h("button", { class: "btn primary", type: "button" }, "Use this printing");
+  const run = async () => {
+    const set = w.set.trim().toLowerCase(), number = w.number.trim();
+    if (!set) { msg.textContent = "Type the set code."; msg.style.color = "var(--fail)"; return; }
+    go.disabled = true; msg.textContent = "Looking it up on Scryfall…"; msg.style.color = "var(--ink-3)";
+    try {
+      // The data's own printings need no lookup; another one comes from Scryfall and must be this same card.
+      let p = E.printingsOf(c).find((x) => x.set.toLowerCase() === set && (!number || String(x.number) === number));
+      if (!p) { p = await E.scryfallPrinting(c, set, number || null); E.learnPrinting(c, p); }
+      if (!byId[id] || !(S.current.includes(id) || (S.maybeboard || []).includes(id))) throw new Error(`"${c.name}" is no longer in the cube or the maybeboard`);
+      closeModal();
+      pickPrinting(id, p);
+    } catch (err) { msg.textContent = err.message; msg.style.color = "var(--fail)"; go.disabled = false; }
+  };
+  go.addEventListener("click", run);
+  const setIn = inp("text", "", (v) => (w.set = v), "e.g. MAR"), numIn = inp("text", "", (v) => (w.number = v), "e.g. 86");
+  for (const i of [setIn, numIn]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } });
+  openModal([drawerHeadModal(`Other printing of ${c.name}`), h("div", { class: "dr-b" },
+    h("p", { class: "help muted", style: "margin:0;font-size:12.5px" }, `Shown now: ${printLabel(c)}. Any printing of this card on Scryfall, also outside your sets: it changes the image and the CSV (set, collector number), never the rules or the win rate.`),
+    h("div", { class: "fld" }, h("label", null, "Set code"), setIn),
+    h("div", { class: "fld" }, h("label", null, "Collector number"), numIn, msg)),
+    h("div", { class: "dr-f" }, go, h("button", { class: "btn", type: "button", onclick: closeModal }, "Cancel"))]);
 }
 /** One click: every card shown outside the allowed sets that has an allowed printing switches to it. */
 function fixAllPrintings() {

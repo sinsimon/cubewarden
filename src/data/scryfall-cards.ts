@@ -74,7 +74,7 @@ function manaCostOf(c: ScryfallCard): string {
 }
 
 const textOf = (c: ScryfallCard) => c.oracle_text ?? (c.card_faces || []).map((f) => f.oracle_text || "").join("\n//\n");
-const imageOf = (c: ScryfallCard) => c.image_uris?.normal ?? c.card_faces?.[0]?.image_uris?.normal ?? null;
+export const imageOf = (c: ScryfallCard) => c.image_uris?.normal ?? c.card_faces?.[0]?.image_uris?.normal ?? null;
 
 /** One card from all its printings: oracle data from the shown printing, printSets from every printing. */
 export function cardFromPrintings(prints: ScryfallCard[], shown: ScryfallCard = pickPrinting(prints)): Card {

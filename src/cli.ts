@@ -11,7 +11,7 @@ import { archetypeWrText } from "./archetype-wr.ts";
 import { fetchCubeCobra } from "./cubecobra.ts";
 import { withManaValue } from "./mana-value.ts";
 import { points } from "./fields.ts";
-import { printingLabel } from "./printing.ts";
+import { printingLabel, withScryfallPrintings } from "./printing.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
 import { WR_WARNING_LABEL } from "./wr-warnings.ts";
 import { createWorkspace, type Finding, type Project, type SortKey } from "./workspace.ts";
@@ -32,9 +32,10 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
                                 member:<mechanic>|any|primary|secondary needs --scope
   try --add <card> --remove <card>    effect of a swap on every rule, without saving
   apply --add <card> --remove <card> [--to-maybeboard]  make the swap and save the project; --add "Name (SET)"
-                                or "Name (SET) 143" adds the card in that printing
+                                or "Name (SET) 143" adds the card in that printing (from Scryfall when the card
+                                data lacks it)
   printing <card> [<set> [<number>]]  a cube or maybeboard card's printings (allowed sets first), or show and
-                                export it in another printing the card data has
+                                export it in another printing (one the card data lacks is looked up on Scryfall)
   printings [fix [<card>…]]     cards shown in a printing outside the sets your "every card" rule allows; fix
                                 switches them to an allowed one (the set of their win rate, else the newest)
   rules                         every rule as text
@@ -97,6 +98,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
     return createWorkspace(project, Object.fromEntries(list.map((c) => [c.id, withManaValue(c)])));
   }
   const save = (p: Project) => writeFile(projectPath, JSON.stringify(p, null, 1) + "\n");
+  /** Runs a change; a printing the card data lacks is looked up on Scryfall first. */
+  const scryfall = <T>(f: () => T): Promise<T> => Promise.resolve(withScryfallPrintings(f, { fetch: io.fetch ?? fetch, headers: { "User-Agent": "cubewarden/0.1" } }));
   const line = (f: Finding) => `  ${f.scope} · ${f.name}: ${f.value ?? "?"}${f.buckets ? " bucket(s) off" : ""}${f.leftOut ? ` (${f.leftOut})${f.provisional ? " provisional" : ""}` : ""} (target ${f.target}) ${f.status}${f.error ? " — " + f.error : ""}\n      ${f.rule}` +
     (f.buckets || []).map((b) => `\n      MV${b.label} ${b.value}${b.target.includes("%") ? "%" : ""} (target ${b.target}) ${b.status}`).join("");
 
@@ -134,7 +137,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         const w = await load();
         const ch = { add: args.flags.add || [], remove: args.flags.remove || [], toMaybeboard: args.bool.has("to-maybeboard") };
         if (!ch.add.length && !ch.remove.length) throw new UsageError(`${cmd} needs --add and/or --remove`);
-        const d = cmd === "try" ? w.tryChanges(ch) : w.applyChanges(ch);
+        const d = await scryfall(() => (cmd === "try" ? w.tryChanges(ch) : w.applyChanges(ch)));
         if (cmd === "apply") await save(w.project);
         out(d, [`Size ${d.size.before} → ${d.size.after}${cmd === "apply" ? " (saved)" : " (not saved)"}`,
           ...d.changed.map((c) => `  ${c.scope} · ${c.name}: ${c.before.value} ${c.before.status} → ${c.after.value} ${c.after.status}`)].join("\n"));
@@ -203,7 +206,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (!rest[0]) throw new UsageError("use: printing <card> [<set> [<number>]]");
         const w = await load();
         if (rest[1]) {
-          const r = w.setPrinting(rest[0], rest[1], rest[2]);
+          const r = await scryfall(() => w.setPrinting(rest[0], rest[1], rest[2]));
           await save(w.project);
           out(r, `${r.name}: ${printingLabel(r.printing)}${r.allowed === false ? " (outside the allowed sets)" : ""} (saved)`);
           return 0;
@@ -233,7 +236,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         const w = await load();
         const ch = { add: args.flags.add || [], remove: args.flags.remove || [] };
         const changed = ch.add.length + ch.remove.length > 0;
-        const ids = w.maybeboard(ch);
+        const ids = await scryfall(() => w.maybeboard(ch));
         if (changed) await save(w.project);
         out(ids, [`${ids.length} card(s) in the maybeboard${changed ? " (saved)" : ""}`, ...ids.map((id) => `  ${w.cardsById[id]?.name ?? id}`)].join("\n"));
         return 0;
