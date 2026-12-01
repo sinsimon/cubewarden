@@ -3,6 +3,7 @@
   "buildCommand": "npm run build:site",
   "outputDirectory": "site",
   "rewrites": [
+    { "source": "/star.svg", "destination": "/api/star" },
     { "source": "/data/:path*", "destination": "https://raw.githubusercontent.com/sinsimon/cubewarden/data/:path*" }
   ],
   "headers": [

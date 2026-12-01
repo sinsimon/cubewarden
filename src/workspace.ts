@@ -8,7 +8,8 @@ import { wrWarnings, type WrWarning } from "./wr-warnings.ts";
 import { colorSet, WUBRG } from "./colors.ts";
 import { bucketLabel, formatConstraint, inConstraint, type Status } from "./constraint.ts";
 import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type EvaluateOptions, type Excluded, type Report, type Result, type SharedSummary } from "./evaluate.ts";
-import { changelist, diff, exportCsv, mechanicTags, type Diff } from "./export.ts";
+import { changelist, diff, exportCsv, mechanicTags, type CardStatus, type Diff } from "./export.ts";
+import { starUrl } from "./star-svg.ts";
 import { aboutMarkdown, type AboutOptions } from "./about.ts";
 import { matches, metricOf, type MatchContext } from "./filter.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
@@ -106,8 +107,9 @@ export interface PrintingOptions {
 /** Cube-wide settings. xValue: what each {X} in a mana cost counts in mana value (0 = the official rule). */
 export interface Settings { xValue: number }
 /** What the About for CubeCobra takes from the project: intro = the cube's description, first in the About;
- *  starImage = the http(s) address of the archetype star image ("" = none yet). */
-export interface AboutSettings { intro: string; starImage: string }
+ *  starImage = the http(s) address of the archetype star image ("" = none yet); starLink = use the cubewarden star
+ *  link (starUrl) instead, drawn from the current archetypes. */
+export interface AboutSettings { intro: string; starImage: string; starLink: boolean }
 /** Parts of the About for CubeCobra, as the page's checkboxes. */
 export type AboutParts = Omit<AboutOptions, "cards" | "sets">;
 export interface PrintingSwitch { id: string; name: string; from: string; to: string }
@@ -507,14 +509,20 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
      * The whole list as a CSV for CubeCobra's "Replace with CSV": the cube, then the maybeboard (maybeboard column
      * true), each card with one tag per mechanic it matches. tags / maybeboard: false leave them out.
      */
-    csv(o: { tags?: boolean; maybeboard?: boolean } = {}): string {
+    csv(o: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" } = {}): string {
       const mb = o.maybeboard === false ? [] : (project.maybeboard ?? []).filter((id) => cardsById[id]);
-      return exportCsv(project.current, cardsById, { maybeboard: mb, ...(o.tags === false ? {} : { tags: mechanicTags(project.config, report()) }) });
+      return exportCsv(project.current, cardsById, { maybeboard: mb, status: o.status ?? "", ...(o.tags === false ? {} : { tags: mechanicTags(project.config, report()) }) });
+    },
+
+    /** The cubewarden star link of this cube: /star.svg on the hosted page, drawn from the named archetypes. SVG only. */
+    starUrl(o: { format?: "svg"; theme?: "light" | "dark" } = {}): string {
+      if (o.format && o.format !== "svg") throw new Error(`The star link is svg only (CubeCobra shows SVG images; a PNG needs uploading the downloaded file), not ${JSON.stringify(o.format)}`);
+      return starUrl(project.config, { theme: o.theme });
     },
 
     /** The intro and star image address the About for CubeCobra uses. */
     aboutSettings(): AboutSettings {
-      return { intro: project.config.cube.description ?? "", starImage: project.config.cube.starImage ?? "" };
+      return { intro: project.config.cube.description ?? "", starImage: project.config.cube.starImage ?? "", starLink: !!project.config.cube.starLink };
     },
 
     /** Changes the About's intro (the cube's description) or star image address ("" removes it; http(s) only). */
@@ -525,6 +533,10 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       if (input.starImage !== undefined) {
         if (url) project.config.cube.starImage = url;
         else delete project.config.cube.starImage;
+      }
+      if (input.starLink !== undefined) {
+        if (input.starLink) project.config.cube.starLink = true;
+        else delete project.config.cube.starLink;
       }
       notify();
       return api.aboutSettings();

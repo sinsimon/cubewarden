@@ -43,15 +43,22 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   `xValue` ("X counts as", Cube settings on the page) is what each `{X}` in a mana cost counts in mana value, a whole
   number; 0, the default, is the official rule. `setSettings({ xValue: 2 })` makes `{X}{G}{G}` a 4.
 - `cubewarden.aboutSettings()`, `cubewarden.setAboutSettings({ intro, starImage })`: the About for CubeCobra's intro
-  (the cube's description, markdown, first in the About; `""` clears it) and the https address of the uploaded star
-  image (`""` removes it; CubeCobra shows no other kind of image). `await cubewarden.about({ cube, star, colors,
+  (the cube's description, markdown, first in the About; `""` clears it), the https address of an uploaded star
+  image (`""` removes it; CubeCobra shows no other kind of image), and `starLink` (true: the cubewarden star link
+  instead, nothing to upload). `await cubewarden.about({ cube, star, colors,
   archetypes, mechanics, gold, numbers, rules, footer, saveRules })` returns the About text to paste into the cube,
   each part defaulting to the page's checkboxes: `star` the archetype star image (left out until it has an address:
   the About never carries instructions), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
   `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.
-- `cubewarden.csv({ tags, maybeboard })`: the whole list as a CSV for CubeCobra's "Replace with CSV", the same text
-  as the page's Download CSV: the cube, then the maybeboard (`maybeboard` column `true`; `maybeboard: false` leaves it
-  out), `tags` one per mechanic a card matches, by default as the page's checkbox says.
+- `cubewarden.csv({ tags, maybeboard, status })`: the whole list as a CSV for CubeCobra's "Replace with CSV", the same
+  text as the page's Download CSV: the cube, then the maybeboard (`maybeboard` column `true`; `maybeboard: false`
+  leaves it out), `tags` one per mechanic a card matches, `status` the status column (`""`, the default, lets CubeCobra
+  use its own, "Not Owned"; or `Not Owned`, `Ordered`, `Owned`, `Premium Owned`, `Proxied`, `Borrowed`), each by
+  default as the page's controls say. CubeCobra applies tags and status only to the cards the upload adds: cards
+  already in the cube in the same printing keep their tags, notes, finish and status.
+- `cubewarden.starUrl({ format: "svg", theme })`: the cubewarden star link,
+  `https://cubewarden.vercel.app/star.svg?WU=Azorius+Fliers&UG=Simic+Ramp…`: the server draws the star from the
+  archetype names in the link and stores nothing. `setAboutSettings({ starLink: true })` makes the About use it.
 - `cubewarden.syntax()`: the filter and rule syntax. `cubewarden.help()`: this list.
 
 Where the browser supports WebMCP (`document.modelContext`), the same operations are registered as tools named
@@ -59,7 +66,7 @@ Where the browser supports WebMCP (`document.modelContext`), the same operations
 `cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_archetypes`,
 `cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_changes`,
 `cubewarden_maybeboard`, `cubewarden_printings`, `cubewarden_set_printing`, `cubewarden_printing_issues`,
-`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_csv`, `cubewarden_about`,
+`cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_csv`, `cubewarden_star_url`, `cubewarden_about`,
 `cubewarden_about_settings`, `cubewarden_set_about_settings`, `cubewarden_syntax`.
 
 Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule`, `setArchetype`,

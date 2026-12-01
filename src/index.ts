@@ -15,7 +15,7 @@ export {
   cardFromCubeCobra, cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, isHybridCost, readCubeCobra,
   type CubeCobraCube, type CubeCobraJson,
 } from "./cubecobra.ts";
-export { changelist, diff, exportCsv, mechanicTags, type Diff } from "./export.ts";
+export { CARD_STATUSES, changelist, diff, exportCsv, mechanicTags, type CardStatus, type Diff } from "./export.ts";
 export { aboutMarkdown, cardImageRow, goldCards, REPO_URL, SITE_URL, starImageLine, type AboutOptions } from "./about.ts";
 export {
   createWorkspace, cubeAllows, scopeToText, sortCards, summarizeCard, SEARCH_SOURCES, SORT_KEYS, type SearchSource,
@@ -27,6 +27,8 @@ export {
 } from "./printing.ts";
 export { referenceCounts, type ReferenceCounts, type ReferenceState } from "./references.ts";
 export { SYNTAX_HELP } from "./syntax-help.ts";
+export { exportStarSvg, parseStarQuery, starArchetypes, starUrl, StarQueryError, STAR_ARCHETYPES_MAX, STAR_NAME_MAX, type StarArchetype, type StarTheme } from "./star-svg.ts";
+export { textWidth } from "./text-width.ts";
 export { chordBadgeT, compactName, enemyLabel, fitLines, fitName, type ChordLabel, type StarGeometry } from "./star.ts";
 export { addCardsScope, cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
 export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, WR_WARNING_LABEL, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";

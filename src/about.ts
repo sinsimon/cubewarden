@@ -14,9 +14,9 @@ import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
 import { toScryfall, type ScryfallScope } from "./scryfall.ts";
 
-export const REPO_URL = "https://github.com/sinsimon/cubewarden";
-/** The hosted page, linked from the About's last line. */
-export const SITE_URL = "https://cubewarden.vercel.app";
+import { REPO_URL, SITE_URL } from "./site.ts";
+import { starUrl } from "./star-svg.ts";
+export { REPO_URL, SITE_URL };
 export const FOOTER = `Made with [cubewarden](${SITE_URL})`;
 const COLOR_NAME: Record<string, string> = { W: "White", U: "Blue", B: "Black", R: "Red", G: "Green", C: "Colourless", L: "Lands" };
 
@@ -36,7 +36,8 @@ export interface AboutOptions {
   cubeId?: string | null;
   /** Allowed sets, added to Scryfall links. */
   sets?: string[];
-  /** The archetype star as an image from config.cube.starImage; left out while there is no http(s) address. */
+  /** The archetype star as an image: the cubewarden star link when config.cube.starLink, else config.cube.starImage;
+   *  left out while there is no http(s) address. */
   star?: boolean;
   /** Each archetype's gold and hybrid cards as card images; needs cards. */
   gold?: boolean;
@@ -114,7 +115,7 @@ export async function aboutMarkdown(config: Config, report: Report, opts: AboutO
   const o: AboutOptions = { cube: true, colors: true, archetypes: true, mechanics: true, numbers: false, rules: false, saveRules: true, footer: true, ...opts };
   const out: string[] = [`# ${config.cube.name || "My cube"}`, ""];
   if (o.cube && config.cube.description?.trim()) out.push(config.cube.description.trim(), "");
-  const star = o.star ? starImageLine(config.cube.starImage) : "";
+  const star = o.star ? starImageLine(config.cube.starLink ? starUrl(config) : config.cube.starImage) : "";
   if (star) out.push(star, "");
   if (o.colors) {
     const cols = config.colors.filter((c) => c.description?.trim() || (o.numbers && c.mechanics?.length));

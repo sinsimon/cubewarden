@@ -146,6 +146,11 @@ describe("the star and the gold cards in the About", () => {
     expect(md).toContain("# Test cube\n\nA test.\n\n![Archetype star](https://i.imgur.com/star.png)\n\n## Archetypes");
   });
 
+  it("uses the cubewarden star link when the cube asks for it, even over an uploaded image", async () => {
+    const cfg = { ...CFG, cube: { ...CFG.cube, starLink: true, starImage: "https://i.imgur.com/star.png" } };
+    const md = await aboutMarkdown(cfg, report, { star: true, saveRules: false });
+    expect(md).toContain("A test.\n\n![Archetype star](https://cubewarden.vercel.app/star.svg?WU=Azorius+Flyers)\n\n## Archetypes");
+  });
   it("leaves the star out while it has no address: no instruction ever reaches CubeCobra", async () => {
     const md = await aboutMarkdown(CFG, report, { star: true, saveRules: false });
     expect(md).toContain("# Test cube\n\nA test.\n\n## Archetypes");

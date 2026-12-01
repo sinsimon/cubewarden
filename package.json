@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "build:web": "node scripts/build-web.ts",
     "build:cli": "node scripts/build-cli.ts",
+    "build:api": "node scripts/build-api.ts",
     "build": "npm run build:web && npm run build:cli",
     "prepack": "npm run build",
     "build:site": "npm run build:web && node scripts/build-site.ts"

@@ -25,15 +25,25 @@ export function changelist(d: Diff, cardsById: Record<string, Card>, opts: { may
   return lines.join("\n").trimEnd();
 }
 
-/** The whole list as a CSV for CubeCobra's "Replace with CSV file upload". tags = { cardId: ["UG Ramp", …] }. */
-export function exportCsv(ids: string[], cardsById: Record<string, Card>, opts: { tags?: Record<string, string[]>; maybeboard?: string[] } = {}): string {
+/** CubeCobra's card statuses (CARD_STATUSES in its packages/utils/src/datatypes/Card.ts). */
+export const CARD_STATUSES = ["Not Owned", "Ordered", "Owned", "Premium Owned", "Proxied", "Borrowed"] as const;
+export type CardStatus = (typeof CARD_STATUSES)[number];
+
+/**
+ * The whole list as a CSV for CubeCobra's "Replace with CSV file upload". tags = { cardId: ["UG Ramp", …] }.
+ * status: written on every row; empty (the default) lets CubeCobra give each card it adds its own default, "Not
+ * Owned". Cards already in the cube in the same printing keep their status, tags and notes whatever the file says.
+ */
+export function exportCsv(ids: string[], cardsById: Record<string, Card>, opts: { tags?: Record<string, string[]>; maybeboard?: string[]; status?: CardStatus | "" } = {}): string {
+  const status = opts.status ?? "";
+  if (status && !(CARD_STATUSES as readonly string[]).includes(status)) throw new Error(`CubeCobra's statuses are ${CARD_STATUSES.join(", ")} (or empty for its default), not ${JSON.stringify(status)}`);
   const tags = opts.tags || {};
   const q = (s: unknown) => `"${String(s ?? "").replace(/"/g, '""')}"`;
   const rows = [["name", "CMC", "Type", "Color", "Set", "Collector Number", "Rarity", "Color Category", "status", "Finish", "maybeboard",
     "image URL", "image Back URL", "tags", "Notes", "MTGO ID"].join(",")];
   const row = (id: string, maybe: boolean) => {
     const c = cardsById[id];
-    if (c) rows.push([q(c.name), c.mv, q(c.type), c.colors, c.set || "", c.number || "", c.rarity || "", "", "Owned", "Non-foil", String(maybe), "", "",
+    if (c) rows.push([q(c.name), c.mv, q(c.type), c.colors, c.set || "", c.number || "", c.rarity || "", "", status, "Non-foil", String(maybe), "", "",
       q((tags[id] || []).join(";")), "", ""].join(","));
   };
   ids.forEach((id) => row(id, false));

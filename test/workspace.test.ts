@@ -442,12 +442,24 @@ void CARDS;
 describe("About text for CubeCobra", () => {
   it("keeps the intro (the cube's description) and the star image address in the project", () => {
     const w = ws();
-    expect(w.aboutSettings()).toEqual({ intro: "", starImage: "" });
-    expect(w.setAboutSettings({ intro: "  A cube for four.  ", starImage: "https://i.imgur.com/star.png" })).toEqual({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
+    expect(w.aboutSettings()).toEqual({ intro: "", starImage: "", starLink: false });
+    expect(w.setAboutSettings({ intro: "  A cube for four.  ", starImage: "https://i.imgur.com/star.png" })).toEqual({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png", starLink: false });
     expect(w.project.config.cube).toMatchObject({ description: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
     w.setAboutSettings({ starImage: "" });
     expect(w.project.config.cube.starImage).toBeUndefined();
     expect(w.aboutSettings().intro).toBe("A cube for four.");
+  });
+  it("can use the cubewarden star link instead of an uploaded image, always drawn from the current archetypes", async () => {
+    const w = ws();
+    expect(w.starUrl()).toBe("https://cubewarden.vercel.app/star.svg?WU=Azorius+Flyers");
+    expect(w.setAboutSettings({ starLink: true }).starLink).toBe(true);
+    expect(w.project.config.cube.starLink).toBe(true);
+    w.setArchetype({ id: "ug", colors: "UG", name: "Simic Ramp" });
+    expect(await w.about({ star: true, saveRules: false })).toContain("![Archetype star](https://cubewarden.vercel.app/star.svg?WU=Azorius+Flyers&UG=Simic+Ramp)");
+    w.setAboutSettings({ starLink: false });
+    expect(w.project.config.cube.starLink).toBeUndefined();
+    expect(await w.about({ star: true, saveRules: false })).not.toContain("star.svg");
+    expect(() => w.starUrl({ format: "png" as never })).toThrow(/svg/);
   });
   it("takes only an http(s) address for the star image, the only kind CubeCobra shows", () => {
     for (const bad of ["data:image/png;base64,AAAA", "star.png", "javascript:alert(1)"]) expect(() => ws().setAboutSettings({ starImage: bad })).toThrow(/http/);
@@ -474,12 +486,18 @@ describe("the CSV for CubeCobra's Replace with CSV", () => {
     const lines = withMaybe().csv().split("\n");
     expect(lines[0]).toBe(HEADER);
     expect(lines).toHaveLength(1 + 6 + 1);
-    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,Owned,Non-foil,false,,,"WU Flyers",,'); // W2 flies: the archetype's mechanic
-    expect(lines[7]).toBe('"Dawn Skirmisher",2,"Creature",W,fdn,1,common,,Owned,Non-foil,true,,,"",,');
+    // status empty: CubeCobra gives new cards its own default ("Not Owned"), never marks them owned.
+    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,,Non-foil,false,,,"WU Flyers",,'); // W2 flies: the archetype's mechanic
+    expect(lines[7]).toBe('"Dawn Skirmisher",2,"Creature",W,fdn,1,common,,,Non-foil,true,,,"",,');
   });
   it("leaves out the tags or the maybeboard on request", () => {
     const lines = withMaybe().csv({ tags: false, maybeboard: false }).split("\n");
     expect(lines).toHaveLength(1 + 6);
-    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,Owned,Non-foil,false,,,"",,');
+    expect(lines[2]).toBe('"W2",3,"Creature",W,fdn,1,common,,,Non-foil,false,,,"",,');
+  });
+  it("writes the status asked for, one of CubeCobra's, on every row", () => {
+    const lines = withMaybe().csv({ status: "Owned" }).split("\n");
+    expect(lines.slice(1).every((l) => l.includes(",common,,Owned,Non-foil,"))).toBe(true);
+    expect(() => withMaybe().csv({ status: "Mine" as never })).toThrow(/Not Owned, Ordered, Owned, Premium Owned, Proxied, Borrowed/);
   });
 });

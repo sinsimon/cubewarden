@@ -116,8 +116,9 @@ export interface Config {
   version: 1;
   /** xValue: what each {X} in a mana cost counts in mana value ("X counts as"); absent = 0, the official rule.
    *  description: the cube's intro, first in the About for CubeCobra. starImage: the http(s) address where the
-   *  archetype star image is hosted, for the About (CubeCobra shows no other kind of image). */
-  cube: { name: string; targetSize?: number | null; description?: string; xValue?: number; starImage?: string };
+   *  archetype star image is hosted, for the About (CubeCobra shows no other kind of image). starLink: use the
+   *  cubewarden star link instead (/star.svg drawn from the archetypes in its query, always current). */
+  cube: { name: string; targetSize?: number | null; description?: string; xValue?: number; starImage?: string; starLink?: boolean };
   colors: ColorConfig[];
   archetypes: Archetype[];
   rules: Rule[];

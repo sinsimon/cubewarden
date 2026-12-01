@@ -204,6 +204,14 @@ describe("cubewarden CLI", () => {
     expect(r.out).toContain("Made with [cubewarden](https://cubewarden.vercel.app)");
     expect((await cli(dir, "about", "--no-footer")).out).not.toContain("Made with");
   });
+  it("export csv leaves the status to CubeCobra unless --status names one", async () => {
+    const dir = setup();
+    expect((await cli(dir, "export", "csv")).out.split("\n")[1]).toContain(",common,,,Non-foil,");
+    expect((await cli(dir, "export", "csv", "--status", "Owned")).out.split("\n")[1]).toContain(",common,,Owned,Non-foil,");
+    const bad = await cli(dir, "export", "csv", "--status", "Mine");
+    expect(bad.code).toBe(2);
+    expect(bad.out).toMatch(/Not Owned/);
+  });
   it("prints help listing every command", async () => {
     const r = await cli(setup(), "help");
     for (const c of ["check", "explain", "search", "try", "apply", "rules", "rule set", "changes", "about", "export", "import", "syntax", "serve", "mechanic set", "archetypes", "archetype set", "archetype rm", "maybeboard [--add", "--maybeboard", "printing <card>", "printings [fix"]) expect(r.out).toContain(c);

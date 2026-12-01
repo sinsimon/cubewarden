@@ -54,7 +54,9 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
                                 star image (config.cube.starImage, an https address), archetypes, --gold each
                                 archetype's gold and hybrid cards as card images, "Made with cubewarden" (unless
                                 --no-footer), then the hidden rules line
-  export csv                    the whole list as a CSV for CubeCobra, with mechanic tags
+  export csv [--status <status>]  the whole list as a CSV for CubeCobra's Replace with CSV, with mechanic tags; status
+                                empty by default (CubeCobra gives new cards "Not Owned"), or one of Not Owned,
+                                Ordered, Owned, Premium Owned, Proxied, Borrowed
   import <CubeCobra id> [--force]  start a project from a public CubeCobra cube (read only); --force replaces
                                 an existing project in this folder
   serve [--port 3300]           open the page on this project, for you and for agents in the browser
@@ -245,7 +247,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case "export": {
         if (rest[0] !== "csv") throw new UsageError("use: export csv");
         const w = await load();
-        io.write(w.csv() + "\n");
+        io.write(w.csv({ status: (flag("status") ?? "") as never }) + "\n");
         return 0;
       }
       case "import": {

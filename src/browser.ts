@@ -12,7 +12,8 @@ import { bucketLabel, formatConstraint, gap, inConstraint, statusOf } from "./co
 import { cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, readCubeCobra } from "./cubecobra.ts";
 import { describeFilter } from "./describe.ts";
 import { archetypePool, averageOf, evaluate, evaluateMaybeboard, leftOutReasons, leftOutText, PROVISIONAL_SHARE, scopeCards } from "./evaluate.ts";
-import { changelist, diff, exportCsv, mechanicTags } from "./export.ts";
+import { CARD_STATUSES, changelist, diff, exportCsv, mechanicTags, type CardStatus } from "./export.ts";
+import { exportStarSvg, starArchetypes, starUrl } from "./star-svg.ts";
 import { FIELD, FIELDS, METRICS, pct } from "./fields.ts";
 import { applyXValue, configXValue, withManaValue } from "./mana-value.ts";
 import { FilterError, isCreature, isLand, matches, metricOf, validateFilter, type MatchContext } from "./filter.ts";
@@ -95,7 +96,7 @@ W.CubeEngine = {
   parseFilterText: parseFilter, filterToText, parseRuleText: parseRule, ruleToText, toScryfall, aboutMarkdown,
   REPO_URL, SYNTAX_HELP, SOURCES, resolveNames, spellCosts,
   linkedRule, linkedRules, mechanicOfRule, mechanicTarget, saveMechanic, removeMechanic, referenceCounts,
-  chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
+  CARD_STATUSES, exportStarSvg, starArchetypes, starUrl, chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
 };
 
@@ -116,6 +117,8 @@ interface Hooks {
   aboutParts?: () => AboutParts;
   /** Whether the page's CSV carries mechanic tags (its checkbox): csv() starts from it. */
   csvTags?: () => boolean;
+  /** The status the page's CSV writes (its select, "" = CubeCobra's default): csv() starts from it. */
+  csvStatus?: () => CardStatus | "";
 }
 
 /** Creates window.cubewarden on the page's live state and registers WebMCP tools. */
@@ -124,7 +127,7 @@ W.cubewardenAttach = (state: Project, cardsById: Record<string, Card>, hooks: Ho
   const ws = createWorkspace(state, cardsById, opts);
   ws.onChange(() => hooks.changed());
   const api = {
-    ...pick(ws, hooks.before ?? (() => {}), hooks.refs, hooks.aboutParts, hooks.csvTags),
+    ...pick(ws, hooks.before ?? (() => {}), hooks.refs, hooks.aboutParts, hooks.csvTags, hooks.csvStatus),
     syntax: () => SYNTAX_HELP,
     help: () => AGENT_HELP,
   };
@@ -137,7 +140,7 @@ W.cubewardenAttach = (state: Project, cardsById: Record<string, Card>, hooks: Ho
 const names = (ch: { add?: string[]; remove?: string[] }) =>
   [ch.add?.length ? "add " + ch.add.join(", ") : "", ch.remove?.length ? "remove " + ch.remove.join(", ") : ""].filter(Boolean).join("; ");
 
-function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) => (() => void) | void, refs?: () => ReferenceState[], aboutParts?: () => AboutParts, csvTags?: () => boolean) {
+function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) => (() => void) | void, refs?: () => ReferenceState[], aboutParts?: () => AboutParts, csvTags?: () => boolean, csvStatus?: () => CardStatus | "") {
   /** Records an undo step, runs the change, and drops the step if the change throws. */
   const undoable = <T>(label: string, f: () => T): T => {
     const drop = before(label);
@@ -171,7 +174,8 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
     removeArchetype: (id: string) => undoable(`remove archetype ${id}`, () => ws.removeArchetype(id)),
     settings: () => ws.settings(),
     setSettings: (s: Parameters<typeof ws.setSettings>[0]) => undoable("cube settings", () => ws.setSettings(s)),
-    csv: (o: { tags?: boolean; maybeboard?: boolean } = {}) => ws.csv({ tags: csvTags ? csvTags() : true, ...o }),
+    csv: (o: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" } = {}) => ws.csv({ tags: csvTags ? csvTags() : true, status: csvStatus ? csvStatus() : "", ...o }),
+    starUrl: (o?: { format?: "svg"; theme?: "light" | "dark" }) => ws.starUrl(o),
     about: (parts?: AboutParts) => ws.about({ ...(aboutParts?.() ?? {}), ...parts }),
     aboutSettings: () => ws.aboutSettings(),
     setAboutSettings: (a: Parameters<typeof ws.setAboutSettings>[0]) => undoable("About for CubeCobra", () => ws.setAboutSettings(a)),
@@ -213,9 +217,12 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   rate comes from, else the newest allowed set
   maybeboard({add, remove})       candidates kept aside (CubeCobra's maybeboard)
   changes()                       adds/removes against the imported list, with a changelist
-  csv({tags, maybeboard})         the whole list as a CSV for CubeCobra's "Replace with CSV", the same text as the
+  csv({tags, maybeboard, status}) the whole list as a CSV for CubeCobra's "Replace with CSV", the same text as the
                                   page's Download CSV: the cube, then the maybeboard (maybeboard column true; false
-                                  leaves it out), tags = one per mechanic a card matches (default: the page's checkbox)
+                                  leaves it out), tags = one per mechanic a card matches (default: the page's checkbox),
+                                  status = "" (CubeCobra's default, Not Owned) or Not Owned, Ordered, Owned, Premium
+                                  Owned, Proxied, Borrowed (default: the page's select). CubeCobra applies tags and
+                                  status only to the cards it adds; cards it keeps keep theirs
   rules() / setRule({id, name, scope, text, priority}) / removeRule(id)
   mechanics() / setMechanic({id, name, scope: "color:W" | "archetype:<id>", text, priority}) / removeMechanic(id)
   archetypes()                    every archetype: {id, name, colors, description, mechanics: [ids], rules: [ids of
@@ -232,8 +239,11 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   cube: the intro first, star: the archetype star image (left out while it has no address), gold: each
                                   archetype's gold and hybrid cards as CubeCobra card images ([[!Name|id]] in <<…>>),
                                   footer: last line "Made with cubewarden" (default true), saveRules: the hidden line
-  aboutSettings() / setAboutSettings({intro, starImage})   the About's intro (the cube's description, plain
-                                  markdown) and the https address of the uploaded star image ("" removes it)
+  aboutSettings() / setAboutSettings({intro, starImage, starLink})   the About's intro (the cube's description,
+                                  plain markdown), the https address of an uploaded star image ("" removes it), and
+                                  starLink: true to show the cubewarden star link instead (no upload)
+  starUrl({format: "svg", theme})  the cubewarden star link: https://cubewarden.vercel.app/star.svg?WU=Name&…, the
+                                  star drawn from the archetype names in the link (nothing stored); svg only
   syntax()                        the filter and rule syntax
 The page keeps its work in this browser (localStorage). To work from a terminal instead, use the CLI: ${REPO_URL}`;
 
@@ -276,10 +286,12 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_about", description: "The About text to paste into the cube on CubeCobra (markdown). Parts default to the page's checkboxes: cube (the intro), star (archetype star image, left out while it has no address), colors, archetypes, mechanics, gold (each archetype's gold and hybrid cards as card images), numbers, rules, footer (\"Made with cubewarden\" link), saveRules (hidden rules line)", inputSchema: { type: "object", properties: Object.fromEntries(["cube", "star", "colors", "archetypes", "mechanics", "gold", "numbers", "rules", "footer", "saveRules"].map((k) => [k, { type: "boolean" }])) },
       run: (a: AboutParts) => api.about(a) },
     { name: "cubewarden_about_settings", description: "The About's intro (the cube's description, first in the About) and the https address of the archetype star image", inputSchema: { type: "object", properties: {} }, run: () => api.aboutSettings() },
-    { name: "cubewarden_set_about_settings", description: "Change the About's intro (markdown, \"\" to clear) or the star image address (an http(s) URL where the downloaded star PNG is hosted, \"\" to remove)", inputSchema: { type: "object", properties: { intro: str, starImage: str } },
-      run: (a: { intro?: string; starImage?: string }) => api.setAboutSettings(a) },
-    { name: "cubewarden_csv", description: "The whole list as a CSV for CubeCobra's \"Replace with CSV\", the same text as the page's Download CSV: the cube, then the maybeboard (maybeboard column true; maybeboard: false leaves it out), tags: one per mechanic a card matches (default: the page's checkbox)", inputSchema: { type: "object", properties: { tags: { type: "boolean" }, maybeboard: { type: "boolean" } } },
-      run: (a: { tags?: boolean; maybeboard?: boolean }) => api.csv(a) },
+    { name: "cubewarden_set_about_settings", description: "Change the About's intro (markdown, \"\" to clear), the star image address (an http(s) URL where the downloaded star PNG is hosted, \"\" to remove), or starLink (true: show the cubewarden star link instead, no upload)", inputSchema: { type: "object", properties: { intro: str, starImage: str, starLink: { type: "boolean" } } },
+      run: (a: { intro?: string; starImage?: string; starLink?: boolean }) => api.setAboutSettings(a) },
+    { name: "cubewarden_csv", description: "The whole list as a CSV for CubeCobra's \"Replace with CSV\", the same text as the page's Download CSV: the cube, then the maybeboard (maybeboard column true; maybeboard: false leaves it out), tags: one per mechanic a card matches (default: the page's checkbox), status: the status column, \"\" for CubeCobra's default (Not Owned) or one of CubeCobra's statuses (default: the page's select). CubeCobra applies tags and status only to the cards it adds", inputSchema: { type: "object", properties: { tags: { type: "boolean" }, maybeboard: { type: "boolean" }, status: { type: "string", enum: ["", ...CARD_STATUSES] } } },
+      run: (a: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" }) => api.csv(a) },
+    { name: "cubewarden_star_url", description: "The cubewarden star link of this cube: an https SVG image of the archetype star drawn from the names in its query string (nothing stored), to use as the About's star image", inputSchema: { type: "object", properties: { theme: { type: "string", enum: ["light", "dark"] } } },
+      run: (a: { theme?: "light" | "dark" }) => api.starUrl(a) },
     { name: "cubewarden_changes", description: "Cards added and removed against the imported list", inputSchema: { type: "object", properties: {} }, run: () => api.changes() },
     { name: "cubewarden_syntax", description: "Filter and rule syntax", inputSchema: { type: "object", properties: {} }, run: () => api.syntax() },
   ];

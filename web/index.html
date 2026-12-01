@@ -3102,7 +3102,13 @@ function renderChanges() {
       });
       inp.click();
     } }, "Open project file"),
-    (() => { const cb = h("input", { type: "checkbox" }); cb.checked = U.csvTags !== false; cb.addEventListener("change", () => { U.csvTags = cb.checked; save(); }); return h("label", { class: "help", style: "display:flex;gap:6px;align-items:flex-start;flex-basis:100%;font-size:12px", title: "One tag per mechanic a card matches, e.g. UG Ramp" }, cb, "Add mechanic tags (UG Ramp, U Counterspells…) to the CSV. CubeCobra's Replace with CSV then shows them on every card."); })(),
+    (() => { const cb = h("input", { type: "checkbox" }); cb.checked = U.csvTags !== false; cb.addEventListener("change", () => { U.csvTags = cb.checked; save(); }); return h("label", { class: "help", style: "display:flex;gap:6px;align-items:flex-start;flex-basis:100%;font-size:12px", title: "One tag per mechanic a card matches, e.g. UG Ramp" }, cb, "Add mechanic tags (UG Ramp, U Counterspells…) to the CSV. CubeCobra's Replace with CSV gives them to the cards it adds; cards already in the cube in the same printing keep their own tags, notes and status."); })(),
+    (() => {
+      const sel = h("select", { class: "txt", style: "width:auto;padding:2px 6px;font-size:12px", "aria-label": "Status of new cards on CubeCobra" },
+        ...[["", "CubeCobra's default (Not Owned)"], ...E.CARD_STATUSES.map((x) => [x, x])].map(([v, l]) => { const op = h("option", { value: v }, l); if ((U.csvStatus || "") === v) op.selected = true; return op; }));
+      sel.addEventListener("change", () => { U.csvStatus = sel.value; save(); });
+      return h("label", { class: "help", style: "display:flex;gap:6px;align-items:center;flex-basis:100%;font-size:12px", title: "The CSV's status column: what CubeCobra records for the cards the upload adds" }, "Status of the cards it adds:", sel);
+    })(),
     h("button", { class: "btn ghost", type: "button", disabled: !undoStack.length, onclick: undo, title: undoStack.length ? "Undo: " + undoStack[undoStack.length - 1].label : "" }, "Undo last ⌘Z")));
   body.append(ta);
   const list = (title, ids, btn, fn, btn2, fn2) => h("div", { class: "chg-list" }, h("h3", null, h("span", null, title), h("span", null, String(ids.length))),
@@ -3309,39 +3315,33 @@ function whyLine(sr) {
     return `<span class="${cls}">${esc(x.name)} ${esc(fmtValue(x))}${x.constraint ? " / " + esc(fmtTarget(x)) : ""}</span>`;
   }).join(", ");
 }
-/** Text width in the star's units (its labels are 11.5 units), in the page's font or the one given. */
-function starMeasure(font) {
+/** Text width in the star's units (its labels are 11.5 units), in the page's font. */
+function starMeasure() {
   const ctx = (starMeasure.c ||= document.createElement("canvas").getContext("2d"));
-  const f = `11.5px ${font || getComputedStyle(document.body).fontFamily}`;
+  const f = `11.5px ${getComputedStyle(document.body).fontFamily}`;
   return (s) => { ctx.font = f; return ctx.measureText(s).width; };
 }
-/** Saturated mana colours for the chords of the exported star (the page colours chords by rule health instead). */
-const MANA_LINE = { W: "#C8A93E", U: "#2F7FC1", B: "#5E534F", R: "#D0482C", G: "#2E9150" };
-/** What the exported star is drawn with: fixed colours (no CSS variables), an opaque background and a common font. */
-const STAR_EXPORT = { bg: "#FFFFFF", guide: "#D3D8E0", label: "#2B3340", halo: "#FFFFFF", ink: "#1A2130", node: "#8A94A6", font: "Helvetica, Arial, sans-serif" };
+/** The exported star (download, and the same picture as the /star.svg link): drawn by the engine from the named archetypes. */
+const exportStar = (theme) => E.exportStarSvg(E.starArchetypes(S.config), { theme });
 /**
- * The archetype star as SVG markup. On the page (exp false) it is interactive: chords and colours are buttons, coloured
- * by rule health, each archetype a small dot. Exported (exp true) it is a picture for the About: names only, chords in
- * their two mana colours, fixed colours and font, no dots, health or numbers.
+ * The archetype star on the page: interactive (chords and colours are buttons), coloured by rule health, each
+ * archetype a small dot, no numbers (counts are in the tooltips). The picture for the About is exportStar().
  */
-function starSvg(exp) {
-  const r = R, W = 820, H = 640, cx = 410, cy = 316, RR = 186, X = exp ? STAR_EXPORT : null;
-  const C = X ? { guide: X.guide, label: X.label, paper: X.bg, ink: X.ink } : { guide: "var(--line-2)", label: "var(--ink-2)", paper: "var(--paper)", ink: "var(--ink)" };
+function starSvg() {
+  const r = R, W = 820, H = 640, cx = 410, cy = 316, RR = 186;
+  const C = { guide: "var(--line-2)", label: "var(--ink-2)", paper: "var(--paper)", ink: "var(--ink)" };
   const ang = (c) => (-90 + 72 * WUBRG.indexOf(c)) * Math.PI / 180;
   const pos = (c, rad = RR) => [cx + rad * Math.cos(ang(c)), cy + rad * Math.sin(ang(c))];
-  const halo = X ? ` paint-order="stroke" stroke="${X.halo}" stroke-width="3" stroke-linejoin="round"` : ` class="elbl"`;
   const named = S.config.archetypes.filter((a) => a.name && a.name.trim());
   // Outer ring (3 and 4 colours): start from the average direction of the colours, then push apart neighbours.
   const OUT = RR + 92, outer = named.filter((a) => a.colors.length === 3 || a.colors.length === 4).map((a) => {
     let vx = 0, vy = 0; for (const c of a.colors) { vx += Math.cos(ang(c)); vy += Math.sin(ang(c)); }
     return { a, t: Math.atan2(vy, vx) };
   }).sort((p, q) => p.t - q.t);
-  let svg = X
-    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" font-family="${X.font}"><rect width="${W}" height="${H}" rx="18" fill="${X.bg}"/>`
-    : `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Archetype star: colours on a pentagon, two-colour archetypes as chords, three-colour archetypes on the outer ring">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Archetype star: colours on a pentagon, two-colour archetypes as chords, three-colour archetypes on the outer ring">`;
   // guides: every pair, faint
   for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) { const [x1, y1] = pos(WUBRG[i]), [x2, y2] = pos(WUBRG[j]); svg += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${C.guide}" stroke-width="1.5" stroke-dasharray="3 4"/>`; }
-  if (!X || outer.length) svg += `<circle cx="${cx}" cy="${cy}" r="${RR + 92}" fill="none" style="stroke:${C.guide}" stroke-width="1" stroke-dasharray="2 5"/>`;
+  svg += `<circle cx="${cx}" cy="${cy}" r="${RR + 92}" fill="none" style="stroke:${C.guide}" stroke-width="1" stroke-dasharray="2 5"/>`;
   for (let it = 0; it < 40 && outer.length > 1; it++) {
     for (let i = 0; i < outer.length; i++) {
       const p = outer[i], q = outer[(i + 1) % outer.length];
@@ -3351,22 +3351,20 @@ function starSvg(exp) {
   }
   const outerAng = new Map(outer.map((o) => [o.a.id, o.t]));
   const centre = named.filter((a) => a.colors.length === 5);
-  const measure = starMeasure(X && X.font);
-  const DOT = 7, badges = [], grads = new Set();
+  const measure = starMeasure();
+  const DOT = 7, badges = [];
   for (const a of named) {
     const ar = r.archetypes[a.id]; if (!ar) continue;
-    const st = scopeStat(ar), col = X ? X.node : ST_COLOR[st.main] || ST_COLOR.none;
+    const st = scopeStat(ar), col = ST_COLOR[st.main] || ST_COLOR.none;
     const cnt = scaledOn() ? ar.membersScaled : ar.members.length;
     const tip = `${archLabel(a)} (${a.colors}): ${ST_LABEL[st.main]}${st.warn ? ", with warnings" : ""}, ${cnt} members`;
-    // A dot instead of a number: rule health on the page (an amber ring for warnings); nothing in the export.
-    const dot = (x, y, rad = DOT) => X ? "" : `<circle class="badge" cx="${x}" cy="${y}" r="${rad}" style="fill:${col};stroke:${st.warn ? "#B66C00" : C.paper}" stroke-width="${st.warn ? 3 : 2}"/>`;
-    let g = X ? `<g>` : `<g class="chord" data-arch="${esc(a.id)}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title>`;
+    // A dot instead of a number: rule health, with an amber ring for warnings.
+    const dot = (x, y, rad = DOT) => `<circle class="badge" cx="${x}" cy="${y}" r="${rad}" style="fill:${col};stroke:${st.warn ? "#B66C00" : C.paper}" stroke-width="${st.warn ? 3 : 2}"/>`;
+    let g = `<g class="chord" data-arch="${esc(a.id)}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title>`;
     let bx, by;
     if (a.colors.length === 2) {
       const [x1, y1] = pos(a.colors[0]), [x2, y2] = pos(a.colors[1]);
-      let stroke = col;
-      if (X) { const id = "g" + a.colors; stroke = `url(#${id})`; if (!grads.has(id)) { grads.add(id); svg += `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="${MANA_LINE[a.colors[0]]}"/><stop offset="1" stop-color="${MANA_LINE[a.colors[1]]}"/></linearGradient></defs>`; } }
-      g += `<line class="line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${stroke}" stroke-width="6" stroke-linecap="round" opacity=".85"/>`;
+      g += `<line class="line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" style="stroke:${col}" stroke-width="6" stroke-linecap="round" opacity=".85"/>`;
       const same = named.filter((x) => x.colors === a.colors), t = E.chordBadgeT(same.indexOf(a), same.length);
       bx = x1 + (x2 - x1) * t; by = y1 + (y2 - y1) * t;
     } else if (a.colors.length === 5) {
@@ -3378,7 +3376,7 @@ function starSvg(exp) {
       for (const c of a.colors) { const [x, y] = pos(c); g += `<line class="line" x1="${bx}" y1="${by}" x2="${x}" y2="${y}" style="stroke:${col}" stroke-width="2.5" opacity=".55"/>`; }
       const ox = (bx - cx) / OUT, oy = (by - cy) / OUT, lbl3 = E.fitName(archLabel(a), 150, measure, 1)[0] || "";
       g += `<text x="${bx + ox * 16}" y="${by + oy * 16 + (oy > 0.3 ? 10 : oy < -0.3 ? -2 : 4)}" text-anchor="${Math.abs(ox) < 0.3 ? "middle" : ox > 0 ? "start" : "end"}" font-size="11.5" style="fill:${C.label}" pointer-events="none">${esc(lbl3)}</text>`;
-      badges.push(`${g}${X ? `<circle cx="${bx}" cy="${by}" r="5" fill="${X.node}"/>` : dot(bx, by, 8)}</g>`);
+      badges.push(`${g}${dot(bx, by, 8)}</g>`);
       continue;
     }
     badges.push(`${g}${dot(bx, by)}</g>`);
@@ -3394,7 +3392,7 @@ function starSvg(exp) {
     const i = WUBRG.indexOf(a.colors[0]), j = WUBRG.indexOf(a.colors[1]);
     if ((j - i + 5) % 5 !== 1 && (i - j + 5) % 5 !== 1) {
       const el = E.enemyLabel(a.colors, group.map(archLabel), { cx, cy, radius: RR, nodeRadius: 31, badgeRadius: DOT }, measure);
-      if (el) svg += `<text${halo} transform="translate(${el.x.toFixed(1)} ${el.y.toFixed(1)}) rotate(${el.angle.toFixed(1)})" text-anchor="middle" font-size="11.5" style="fill:${C.label}" pointer-events="none">${el.lines.map((l) => `<tspan x="0" y="${l.dy}">${esc(l.text)}</tspan>`).join("")}</text>`;
+      if (el) svg += `<text class="elbl" transform="translate(${el.x.toFixed(1)} ${el.y.toFixed(1)}) rotate(${el.angle.toFixed(1)})" text-anchor="middle" font-size="11.5" style="fill:${C.label}" pointer-events="none">${el.lines.map((l) => `<tspan x="0" y="${l.dy}">${esc(l.text)}</tspan>`).join("")}</text>`;
       continue;
     }
     const mid = Math.atan2(Math.sin(ang(a.colors[0])) + Math.sin(ang(a.colors[1])), Math.cos(ang(a.colors[0])) + Math.cos(ang(a.colors[1])));
@@ -3406,16 +3404,14 @@ function starSvg(exp) {
   }
   for (const c of WUBRG) {
     const cr = r.colors[c], [x, y] = pos(c), st = scopeStat(cr);
-    const letter = `<circle cx="${x}" cy="${y}" r="31" fill="${MANA_FILL[c]}" style="stroke:${X ? MANA_LINE[c] : ST_COLOR[st.main]}" stroke-width="${X ? 3 : 5}"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="#1A2130">${c}</text>`;
-    if (X) { svg += letter; continue; }
     const tip = `${CNAME[c]}: ${ST_LABEL[st.main]}${st.warn ? ", with warnings" : ""}, ${cr.cards.length} cards`;
-    svg += `<g class="cnode" data-color="${c}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title>${letter}${st.warn ? `<circle cx="${x + 23}" cy="${y - 23}" r="6" fill="#B66C00" style="stroke:var(--paper)" stroke-width="1.5"/>` : ""}</g>`;
+    svg += `<g class="cnode" data-color="${c}" tabindex="0" role="button" aria-label="${esc(tip)}"><title>${esc(tip)}</title><circle cx="${x}" cy="${y}" r="31" fill="${MANA_FILL[c]}" style="stroke:${ST_COLOR[st.main]}" stroke-width="5"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" font-weight="700" fill="#1A2130">${c}</text>${st.warn ? `<circle cx="${x + 23}" cy="${y - 23}" r="6" fill="#B66C00" style="stroke:var(--paper)" stroke-width="1.5"/>` : ""}</g>`;
   }
   return svg + "</svg>";
 }
 function renderOverview() {
   const r = R;
-  const svg = starSvg(false);
+  const svg = starSvg();
   const named = S.config.archetypes.filter((a) => a.name && a.name.trim());
   const hiddenN = S.config.archetypes.length - named.length;
   const cubeSt = scopeStat(r.cube);
@@ -3478,7 +3474,7 @@ function aboutMarkdown(forPreview) {
   const o = aboutOpts(), cfg = S.config, out = [];
   out.push(`# ${cfg.cube.name || "My cube"}`, "");
   if (o.cube && (cfg.cube.description || "").trim()) out.push(cfg.cube.description.trim(), "");
-  const star = o.star ? E.starImageLine(cfg.cube.starImage) : ""; // no address: no star, and never an instruction
+  const star = o.star ? E.starImageLine(cfg.cube.starLink ? E.starUrl(cfg) : cfg.cube.starImage) : ""; // no address: no star, and never an instruction
   if (star) out.push(star, "");
   if (o.colors) {
     const cols = cfg.colors.filter((c) => (c.description || "").trim() || (o.numbers && (c.mechanics || []).length));
@@ -3569,16 +3565,17 @@ function renderAbout() {
   const box = $("#about"); if (!box) return;
   refreshRulesBlock().then((changed) => { if (changed && $("#about")) renderAbout(); });
   const checkVal = $("#checkTa") ? $("#checkTa").value : "", checkOpen = !!($(".check-block") && $(".check-block").open), checkOut = $("#checkOut") ? $("#checkOut").innerHTML : "";
-  const o = aboutOpts(), text = aboutMarkdown(), url = S.config.cube.starImage || "";
+  const o = aboutOpts(), text = aboutMarkdown(), url = S.config.cube.starImage || "", link = !!S.config.cube.starLink, has = hasStarAddress();
   box.innerHTML = `<div class="ov-card"><h3><span>About for CubeCobra</span><span class="muted" style="font-weight:400;font-size:12px">Paste it on CubeCobra: your cube's About, Edit Primer, first tab (the overview shows it too)</span></h3>
-    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${(k === "mechanics" || k === "gold") && !o.archetypes ? "disabled" : ""}>${l}${k === "star" && o.star ? `<span class="star-warn" title="Add the image address below: until then the star is left out of the About" ${E.starImageLine(url) ? "hidden" : ""}>⚠ no image address</span>` : ""}</label>`).join("")}
+    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${(k === "mechanics" || k === "gold") && !o.archetypes ? "disabled" : ""}>${l}${k === "star" && o.star ? `<span class="star-warn" title="Add the image address below: until then the star is left out of the About" ${has ? "hidden" : ""}>⚠ no image address</span>` : ""}</label>`).join("")}
       <span class="spacer"></span><button class="btn primary sm" data-about-act="copy">Copy About for CubeCobra</button></div>
     <div class="about-extra">
       ${o.cube ? `<div class="fld about-intro"><label for="aboutIntro">Intro, first in the About</label><textarea class="txt" id="aboutIntro" rows="3" placeholder="What the cube is, how it drafts, what to look for. Markdown." aria-label="Intro">${esc(S.config.cube.description || "")}</textarea><span class="help muted">The cube's description: also shown under the cube's title in the workbench.</span></div>` : ""}
       ${o.star ? `<div class="fld about-star"><label for="aboutStarUrl">Star image</label>
+        <label class="row help" style="gap:6px;align-items:flex-start"><input type="checkbox" id="aboutStarLink" ${link ? "checked" : ""}><span><b>Use cubewarden star link</b>: the About shows the star from <a href="${esc(E.starUrl(S.config))}" target="_blank" rel="noopener">cubewarden.vercel.app/star.svg</a>, drawn from the archetype names in the link itself. Nothing to upload, nothing stored on our server; copy the About again after renaming archetypes.</span></label>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-about-act="star-png">Download PNG</button><button class="btn sm ghost" data-about-act="star-svg">SVG</button>
-          <input class="txt" id="aboutStarUrl" style="flex:1;min-width:220px" type="url" placeholder="https://i.imgur.com/….png" value="${esc(url)}" aria-label="Star image address"></div>
-        <span class="help muted">CubeCobra shows images only from an https address on another site, never an uploaded file: download the PNG (archetype names, no numbers), upload it where it gets a public address (Imgur, or drag it into a GitHub issue or gist), and paste the image address here.</span><span class="star-warn-line" ${E.starImageLine(url) ? "hidden" : ""}>⚠ No image address yet: the star is left out of the About until you paste one.</span></div>` : ""}
+          <input class="txt" id="aboutStarUrl" style="flex:1;min-width:220px" type="url" placeholder="https://i.imgur.com/….png" value="${esc(link ? E.starUrl(S.config) : url)}" ${link ? "disabled" : ""} aria-label="Star image address"></div>
+        <span class="help muted">${link ? "The link above is the image address." : "Or host it yourself: CubeCobra shows images only from an https address on another site, never an uploaded file. Download the PNG (archetype names, no numbers), upload it where it gets a public address (Imgur, or drag it into a GitHub issue or gist), and paste the image address here."}</span><span class="star-warn-line" ${has ? "hidden" : ""}>⚠ No image address yet: the star is left out of the About until you paste one or use the cubewarden link.</span></div>` : ""}
       ${o.gold && o.archetypes ? `<p class="help muted" style="margin:0">Gold cards: the cube's cards whose colours are exactly each archetype's, as CubeCobra card images (<code>[[!Name|id]]</code> in a <code>&lt;&lt;…&gt;&gt;</code> row), gold first, then hybrid (like the rules' <code>c=scope -is:hybrid</code> and <code>is:hybrid</code>). CubeCobra draws the images itself: nothing to upload.</p>` : ""}
     </div>
     <div class="about-panes"><div class="about-prev desc-md">${md(text)}</div><textarea class="txt about-raw" readonly aria-label="Markdown for CubeCobra">${esc(text)}</textarea></div>
@@ -3588,11 +3585,13 @@ function renderAbout() {
 }
 /** The About's preview, markdown and rules line, updated in place: redrawing the card while the person is about to
  *  click in it (a field's change fires on that mousedown) would swallow the click. */
+/** True when the About has an address to show the star from: the cubewarden link, or an http(s) image address. */
+const hasStarAddress = () => !!S.config.cube.starLink || !!E.starImageLine(S.config.cube.starImage);
 function updateAboutText() {
   const text = aboutMarkdown(), prev = $("#about .about-prev"), raw = $("#about .about-raw");
   if (prev) prev.innerHTML = md(text);
   if (raw) raw.value = text;
-  const noStar = !E.starImageLine(S.config.cube.starImage);
+  const noStar = !hasStarAddress();
   document.querySelectorAll("#about .star-warn, #about .star-warn-line").forEach((w) => (w.hidden = !noStar));
   refreshRulesBlock().then((changed) => {
     const b = $("#about .block-raw"); if (changed && b) b.value = aboutOpts().saveMode === "primer" ? rulesBlock.fenced : rulesBlock.hidden;
@@ -3612,7 +3611,7 @@ $("#overview").addEventListener("input", (e) => {
 /** The exported star: a PNG twice the star's size, drawn from the export SVG. */
 async function starPngBlob() {
   const img = new Image();
-  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(starSvg(true));
+  img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(exportStar());
   await img.decode();
   const c = document.createElement("canvas"); c.width = img.width * 2; c.height = img.height * 2;
   c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
@@ -3624,6 +3623,10 @@ function downloadBlob(blob, name) {
 }
 $("#overview").addEventListener("change", (e) => {
   if (e.target.id === "aboutIntro") { renderHead(); return; }
+  if (e.target.id === "aboutStarLink") {
+    if (e.target.checked) S.config.cube.starLink = true; else delete S.config.cube.starLink;
+    save(); renderAbout(); return;
+  }
   if (e.target.id === "aboutStarUrl") {
     const v = e.target.value.trim();
     if (v && !/^https?:\/\/\S+$/i.test(v)) toast("The image address must start with https:// (CubeCobra shows no other kind of image)");
@@ -3637,7 +3640,7 @@ $("#overview").addEventListener("change", (e) => {
 $("#overview").addEventListener("click", (e) => {
   if (e.target.closest('[data-about-act="check"]')) { checkPasted(); return; }
   if (e.target.closest('[data-about-act="star-png"]')) { starPngBlob().then((b) => { downloadBlob(b, E.slug(S.config.cube.name || "cube") + "-star.png"); toast("Downloaded the star as PNG"); }, (err) => toast("Could not draw the PNG: " + err.message)); return; }
-  if (e.target.closest('[data-about-act="star-svg"]')) { downloadBlob(new Blob([starSvg(true)], { type: "image/svg+xml" }), E.slug(S.config.cube.name || "cube") + "-star.svg"); toast("Downloaded the star as SVG"); return; }
+  if (e.target.closest('[data-about-act="star-svg"]')) { downloadBlob(new Blob([exportStar()], { type: "image/svg+xml" }), E.slug(S.config.cube.name || "cube") + "-star.svg"); toast("Downloaded the star as SVG"); return; }
   if (e.target.closest('[data-about-act="copy-block"]')) {
     const ta = $("#about .block-raw");
     const fb = () => { ta.focus(); ta.select(); toast("Copy blocked: the block is selected, press ⌘C"); };
@@ -3841,6 +3844,7 @@ async function importFromCubeCobra(text) {
     refs: refStates,
     aboutParts,
     csvTags: () => U.csvTags !== false,
+    csvStatus: () => U.csvStatus || "",
   });
   if (!S.started) renderFirstRun("import");
 })();
