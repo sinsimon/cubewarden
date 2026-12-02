@@ -554,10 +554,10 @@ describe("About showcase: sections of cube cards, no rule behind them", () => {
     const lines = (await w.about({ numbers: true, saveRules: false })).split("\n");
     const tricks = lines[lines.indexOf("## Combat tricks") + 2];
     expect(tricks).toMatch(/^1 card · \[see on CubeCobra\]\(https:\/\/cubecobra\.com\/cube\/list\/mycube\?f=tag%3A%22Combat%20tricks%22\) · \[Scryfall\]/);
-    expect(sq(tricks)).toBe('!"W3" s:trk'); // exactly its cube cards
+    expect(sq(tricks)).toBe('!"W3"'); // exactly its cube cards
     const picks = lines[lines.indexOf("## Picks") + 2];
     expect(picks).toMatch(/^2 cards · \[Scryfall\]/);
-    expect(sq(picks)).toBe('(!"W1" s:fdn) or (!"W2" s:fdn)');
+    expect(sq(picks)).toBe('!"W1" or !"W2"');
     // candidates: the filters over the allowed sets, only on request
     const cand = (await w.about({ numbers: true, candidates: true, saveRules: false })).split("\n");
     const cq = (line: string) => new URL(line.match(/\[candidates on Scryfall\]\(([^)]+)\)/)![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q");

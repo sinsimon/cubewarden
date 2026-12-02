@@ -13,7 +13,7 @@ import { formatConstraint } from "./constraint.ts";
 import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
 import { allowedSets } from "./printing.ts";
-import { scryfallCards, toScryfall, type ScryfallScope } from "./scryfall.ts";
+import { scryfallCardsLinks, toScryfall, type ScryfallScope } from "./scryfall.ts";
 import { showcaseCards, showcaseScryfall, shownShowcase } from "./showcase.ts";
 
 import { REPO_URL, SITE_URL } from "./site.ts";
@@ -101,7 +101,7 @@ export function showcaseLines(config: Config, o: Pick<AboutOptions, "showcase" |
     if (o.numbers) {
       const links: string[] = [];
       if (o.cubeId && e.csvTag) links.push(`[see on CubeCobra](${mdUrl(cubeCobraListUrl(o.cubeId, `tag:"${e.name}"`))})`);
-      links.push(`[Scryfall](${mdUrl(scryfallCards(cards)!.url)})`);
+      links.push(scryfallCardsLinks(cards));
       const cand = o.candidates ? showcaseScryfall(e, config, o.sets) : null;
       if (cand) links.push(`[candidates on Scryfall](${mdUrl(cand.url)})`);
       out.push(`${cards.length} card${cards.length === 1 ? "" : "s"}${links.length ? " · " + links.join(" · ") : ""}`, "");
@@ -130,8 +130,8 @@ function mechanicLines(mechs: Mechanic[], results: Result[], prefix: string, sco
     const links: string[] = [];
     // The tag the CSV gives the cards (mechanicTags): "<colours> <name>".
     if (o.cubeId) links.push(`[see on CubeCobra](${mdUrl(cubeCobraListUrl(o.cubeId, `tag:"${prefix} ${m.name}"`))})`);
-    const exact = o.cards ? scryfallCards(x.cards.map((id) => o.cards!.cardsById[id]).filter((c): c is Card => !!c)) : null;
-    if (exact) links.push(`[Scryfall](${mdUrl(exact.url)})`);
+    const exact = o.cards ? scryfallCardsLinks(x.cards.map((id) => o.cards!.cardsById[id]).filter((c): c is Card => !!c)) : "";
+    if (exact) links.push(exact);
     if (o.candidates) {
       const sq = toScryfall(m.filter, { scope, sets: o.sets, mechanics: mechs });
       if (sq.query) links.push(`[candidates on Scryfall](${mdUrl(sq.url)})`);

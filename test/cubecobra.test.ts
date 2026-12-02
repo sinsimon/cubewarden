@@ -97,13 +97,13 @@ describe("About text for CubeCobra", () => {
     expect(line).toMatch(/^- Flyers: 36 cards at 360 \(target ≥ 1\)/);
     expect(line).toContain(`[see on CubeCobra](https://cubecobra.com/cube/list/sample?f=tag%3A%22WU%20Flyers%22)`);
     expect(mechanicTags(CFG, report).W2).toContain("WU Flyers"); // the tag the CSV gives the card
-    expect(linkQs(line, "Scryfall")).toEqual(['!"W2" s:fdn']); // exactly the one card counted, in its printing's set
+    expect(linkQs(line, "Scryfall")).toEqual(['!"W2"']); // exactly the one card counted
     expect(line).not.toContain("candidates on Scryfall");
   });
   it("opens exactly the counted cards on Scryfall, whatever the sets; the candidates link searches the filter in the allowed sets", async () => {
     const withSets: Config = { ...CFG, rules: [...CFG.rules, rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)")] };
     const md = await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, cards });
-    expect(linkQs(md, "Scryfall")).toEqual(['!"W2" s:fdn', '!"W3" s:trk']); // Flyers: W2; Removal: W3
+    expect(linkQs(md, "Scryfall")).toEqual(['!"W2"', '!"W3"']); // Flyers: W2; Removal: W3
     expect(md).not.toContain("candidates on Scryfall");
     const cand = linkQs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, cards, candidates: true }), "candidates on Scryfall");
     expect(cand.length).toBe(2);

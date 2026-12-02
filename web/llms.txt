@@ -64,8 +64,8 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   each part defaulting to the page's checkboxes: `star` the archetype star image (left out until it has an address:
   the About never carries instructions), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
   `numbers` each mechanic's current count with links to the cube on CubeCobra (filtered by the tag the CSV gives those
-  cards, `tag:"WU Flyers"`) and to exactly the counted cube cards on Scryfall (by exact name, in the set of their
-  printing), `candidates` with `numbers` also a "candidates on Scryfall" link (the filter searched in the sets the
+  cards, `tag:"WU Flyers"`) and to exactly the counted cube cards on Scryfall (a flat OR of exact names),
+  `candidates` with `numbers` also a "candidates on Scryfall" link (the filter searched in the sets the
   cube's "every card" set rule allows, as `printingIssues()` does; default off), `showcase` the showcase sections after the
   archetypes ("## Name", with `numbers` the count and a Scryfall link to exactly its cards, then the card images; `true` = those shown,
   `false` = none, or a list of ids), `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.

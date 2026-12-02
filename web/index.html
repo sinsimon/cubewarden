@@ -3508,7 +3508,7 @@ function mechanicLines(sc, prefix, mechs) {
     const links = [];
     // CubeCobra: the tag the CSV gives these cards; Scryfall: exactly the cube cards counted (candidates: the filter in the allowed sets).
     if (id) links.push(`[see on CubeCobra](${mdUrl(E.cubeCobraListUrl(id, `tag:"${prefix} ${m.name}"`))})`);
-    const exact = E.scryfallCards(x.cards.map((cid) => byId[cid]).filter(Boolean)); if (exact) links.push(`[Scryfall](${mdUrl(exact.url)})`);
+    const exact = E.scryfallCardsLinks(x.cards.map((cid) => byId[cid]).filter(Boolean)); if (exact) links.push(exact);
     if (aboutOpts().candidates) { const sq = scryFor(m.filter, sc); if (sq && sq.query) links.push(`[candidates on Scryfall](${mdUrl(sq.url)})`); }
     return `- ${m.name}: ${val}${x.constraint ? ` (target ${fmtTarget(x)})` : ""}${links.length ? " · " + links.join(" · ") : ""}`;
   });

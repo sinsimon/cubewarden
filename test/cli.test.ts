@@ -210,7 +210,7 @@ describe("cubewarden CLI", () => {
     p.config.rules.push(rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)"));
     writeFileSync(join(dir, "cubewarden.json"), JSON.stringify(p));
     const line = (await cli(dir, "about", "--numbers")).out.split("\n").find((l) => l.startsWith("- Flyers"))!;
-    expect(line).toContain("[Scryfall](https://scryfall.com/search?q=" + new URLSearchParams({ q: '!"W2" s:fdn' }).toString().slice(2)); // the counted card
+    expect(line).toContain("[Scryfall](https://scryfall.com/search?q=" + new URLSearchParams({ q: '!"W2"' }).toString().slice(2)); // the counted card
     expect(line).not.toContain("candidates");
     const cand = (await cli(dir, "about", "--numbers", "--candidates")).out.split("\n").find((l) => l.startsWith("- Flyers"))!;
     expect(cand).toContain(encodeURIComponent("(s:fdn or s:tmt)").replace(/%20/g, "+").replace(/\(/g, "%28").replace(/\)/g, "%29"));

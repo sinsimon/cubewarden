@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFilter, scryfallCards, toScryfall, type Mechanic } from "../src/index.ts";
+import { parseFilter, SCRYFALL_QUERY_MAX, scryfallCards, scryfallCardsLinks, toScryfall, type Mechanic } from "../src/index.ts";
 import { card } from "./fixtures/cards.ts";
 
 const mech = (id: string, filter: string, priority?: "primary" | "secondary"): Mechanic =>
@@ -37,18 +37,40 @@ describe("opening a filter with member: on Scryfall", () => {
 
 describe("opening exactly the counted cards on Scryfall", () => {
   const qOf = (url: string) => new URL(url).searchParams.get("q");
-  it("searches each card by its exact name (the front face of a two-part card) in the set of its printing", () => {
-    const r = scryfallCards([card("a", { name: "Brute Force", set: "fdn" }), card("b", { name: "Bonecrusher Giant // Stomp", set: "eld" }), card("c", { name: "No Set", set: null })])!;
-    expect(r.query).toBe('(!"Brute Force" s:fdn) or (!"Bonecrusher Giant" s:eld) or !"No Set"');
+  it("searches each card by its exact name (the front face of a two-part card), as one flat OR", () => {
+    const [r, ...more] = scryfallCards([card("a", { name: "Brute Force", set: "fdn" }), card("b", { name: "Bonecrusher Giant // Stomp", set: "eld" }), card("c", { name: "No Set", set: null })]);
+    expect(more).toEqual([]);
+    expect(r.query).toBe('!"Brute Force" or !"Bonecrusher Giant" or !"No Set"');
     expect(qOf(r.url)).toBe(r.query);
-    expect(scryfallCards([card("a", { name: "Brute Force", set: "fdn" })])!.query).toBe('!"Brute Force" s:fdn');
-    expect(scryfallCards([])).toBeNull();
+    expect(new URL(r.url).searchParams.get("unique")).toBe("cards");
+    expect(scryfallCards([card("a", { name: "Brute Force", set: "fdn" })])[0].query).toBe('!"Brute Force"');
+    expect(scryfallCards([])).toEqual([]);
+    expect(scryfallCardsLinks([])).toBe("");
   });
-  it("keeps every card of a long list: 40 names in one link", () => {
-    const cards = Array.from({ length: 40 }, (_, i) => card(`x${i}`, { name: `Card With A Fairly Long Name Number ${i}`, set: "fdn" }));
-    const r = scryfallCards(cards)!;
-    expect(r.query.match(/!"/g)).toHaveLength(40);
+  it("puts a name with a double quote in single quotes", () => {
+    expect(scryfallCards([card("a", { name: '"Ach! Hans, Run!"' })])[0].query).toBe(`!'"Ach! Hans, Run!"'`);
+  });
+  it("keeps a list flat, with no group Scryfall would count as nesting: 40 short names in one link", () => {
+    const cards = Array.from({ length: 40 }, (_, i) => card(`x${i}`, { name: `Card ${i}`, set: "fdn" }));
+    const [r, ...more] = scryfallCards(cards);
+    expect(more).toEqual([]);
+    expect(r.query.split(" or ")).toHaveLength(40);
+    expect(r.query).not.toMatch(/[()]/);
+    expect(r.query).not.toContain("s:");
     expect(qOf(r.url)).toBe(r.query);
-    expect(r.query).toContain('(!"Card With A Fairly Long Name Number 39" s:fdn)');
+    expect(scryfallCardsLinks(cards)).toMatch(/^\[Scryfall\]\(https:\/\/scryfall\.com\/search\?q=[^)]+\)$/);
+  });
+  it("splits a list Scryfall would cut (it reads about 1,024 characters) into several links, every card once, in order", () => {
+    const cards = Array.from({ length: 40 }, (_, i) => card(`x${i}`, { name: `Card With A Fairly Long Name Number ${i}` }));
+    const qs = scryfallCards(cards);
+    expect(qs.length).toBe(2);
+    for (const q of qs) {
+      expect(q.query.length).toBeLessThanOrEqual(SCRYFALL_QUERY_MAX);
+      expect(q.query).not.toMatch(/[()]/);
+      expect(qOf(q.url)).toBe(q.query);
+    }
+    expect(qs.flatMap((q) => q.query.split(" or "))).toEqual(cards.map((c) => `!"${c.name}"`));
+    const links = scryfallCardsLinks(cards);
+    expect(links).toMatch(/^\[Scryfall 1\/2\]\([^)]+\) · \[Scryfall 2\/2\]\([^)]+\)$/);
   });
 });

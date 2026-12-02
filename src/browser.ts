@@ -22,7 +22,7 @@ import {
   allowedPrinting, allowedSets, basePrinting, choosePrinting, learnPrinting, printingChanges, printingIssues, printingLabel, printingsOf, scryfallPrinting,
   showPrintings, withScryfallPrintings,
 } from "./printing.ts";
-import { scryfallCards, toScryfall } from "./scryfall.ts";
+import { scryfallCards, scryfallCardsLinks, toScryfall } from "./scryfall.ts";
 import { slug } from "./slug.ts";
 import { spellCosts } from "./spell-costs.ts";
 import { SOURCES } from "./sources.ts";
@@ -105,7 +105,7 @@ W.CubeEngine = {
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
   learnPrinting, scryfallPrinting,
   descriptionHolder, startDescriptionEdit, editsScope, saveDescriptionEdit,
-  showcaseLines, showcaseCards, showcaseLine, setShowcaseEntry, removeShowcaseEntry, scryfallCards, parseCubeCobraId,
+  showcaseLines, showcaseCards, showcaseLine, setShowcaseEntry, removeShowcaseEntry, scryfallCards, scryfallCardsLinks, parseCubeCobraId,
 };
 
 /** Hosted page: assemble the card data before the page's own scripts run. */
@@ -273,7 +273,7 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
                                   archetype's gold and hybrid cards as CubeCobra card images ([[!Name|id]] in <<…>>),
                                   numbers: each mechanic's count with links to the cube on CubeCobra (filtered by the
                                   tag the CSV gives the cards; needs the cube id, see aboutSettings) and to exactly
-                                  the counted cube cards on Scryfall (by name, in their printing's set), candidates:
+                                  the counted cube cards on Scryfall (by exact name), candidates:
                                   with numbers, also "candidates on Scryfall", the filter searched in the sets the
                                   cube's "every card" set rule allows (default false), showcase: the showcase sections
                                   (true: those shown, false: none, or a list of ids), footer: last line "Made with cubewarden" (default true), saveRules: the hidden line

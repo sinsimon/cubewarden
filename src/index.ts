@@ -10,7 +10,7 @@ export { describeFilter } from "./describe.ts";
 export { isLinkedRule, linkedRule, linkedRules, mechanicOfRule, mechanicTarget, removeMechanic, saveMechanic, type MechanicTarget } from "./mechanic-target.ts";
 export { spellCosts, spellMvMatches, type SpellCost } from "./spell-costs.ts";
 export { applyXValue, configXValue, manaValue, withManaValue } from "./mana-value.ts";
-export { scryfallCards, toScryfall, type ScryfallScope } from "./scryfall.ts";
+export { SCRYFALL_QUERY_MAX, scryfallCards, scryfallCardsLinks, toScryfall, type ScryfallScope } from "./scryfall.ts";
 export {
   cardFromCubeCobra, cubeCobraListUrl, decodeRules, parseCubeCobraId, encodeRules, fetchCubeCobra, isHybridCost, readCubeCobra,
   type CubeCobraCube, type CubeCobraJson,

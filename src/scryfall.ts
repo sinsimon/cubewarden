@@ -84,16 +84,37 @@ export function toScryfall(
 }
 
 /**
- * A Scryfall search for exactly these cards, as a count in the About means them: each by its exact name (the front
- * face of a two-part card, "A // B" → "A"), in the set of the printing shown when it is known. Null without cards.
- * Scryfall takes long queries: a list of 40 cards stays one link.
+ * The longest query a link to exactly some cards uses. Scryfall cuts a query at about 1,024 characters without saying
+ * so: the cards past the cut go missing, or a name cut in half matches the whole card pool.
  */
-export function scryfallCards(cards: { name: string; set?: string | null }[]): { query: string; url: string } | null {
-  if (!cards.length) return null;
-  const parts = cards.map((c) => {
-    const name = `!"${c.name.split(" // ")[0].replace(/"/g, "").trim()}"`;
-    return c.set ? { text: `${name} s:${c.set.toLowerCase()}`, group: true } : { text: name, group: false };
-  });
-  const query = parts.length === 1 ? parts[0].text : parts.map((p) => (p.group ? `(${p.text})` : p.text)).join(" or ");
-  return { query, url: "https://scryfall.com/search?" + new URLSearchParams({ q: query, unique: "cards", as: "grid", order: "cmc" }) };
+export const SCRYFALL_QUERY_MAX = 1000;
+
+/**
+ * Scryfall searches for exactly these cards, as a count in the About means them: a flat OR of exact names (the front
+ * face of a two-part card, "A // B" → "A"), !"A" or !"B" or …. Flat on purpose: Scryfall refuses more than 20
+ * nested conditions, so a group per card (or a set per card) breaks lists over 20 cards. A list longer than
+ * SCRYFALL_QUERY_MAX characters is split into several searches, in order. A name with a double quote in it goes in
+ * single quotes (!'"Ach! Hans, Run!"'). None without cards.
+ */
+export function scryfallCards(cards: { name: string }[]): { query: string; url: string }[] {
+  const exact = (full: string) => {
+    const n = full.split(" // ")[0].trim();
+    if (!n.includes('"')) return `!"${n}"`;
+    return n.includes("'") ? `!"${n.replace(/"/g, "")}"` : `!'${n}'`;
+  };
+  const queries: string[] = [];
+  for (const term of new Set(cards.map((c) => exact(c.name)))) {
+    const last = queries.length - 1;
+    if (last >= 0 && queries[last].length + 4 + term.length <= SCRYFALL_QUERY_MAX) queries[last] += " or " + term;
+    else queries.push(term);
+  }
+  return queries.map((query) => ({ query, url: "https://scryfall.com/search?" + new URLSearchParams({ q: query, unique: "cards", as: "grid", order: "cmc" }) }));
+}
+
+/** Markdown links to exactly these cards on Scryfall: [Scryfall](…), or [Scryfall 1/2](…) · [Scryfall 2/2](…) for a
+ *  list Scryfall cannot take in one search. "" without cards. */
+export function scryfallCardsLinks(cards: { name: string }[]): string {
+  const qs = scryfallCards(cards);
+  const md = (u: string) => u.replace(/\(/g, "%28").replace(/\)/g, "%29");
+  return qs.map((q, i) => `[Scryfall${qs.length > 1 ? ` ${i + 1}/${qs.length}` : ""}](${md(q.url)})`).join(" · ");
 }
