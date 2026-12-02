@@ -53,8 +53,9 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   about [--numbers] [--star] [--gold] [--no-footer] [--cube-id <id>]
                                 About text for CubeCobra: intro (the cube's description), --star the archetype
                                 star image (config.cube.starImage, an https address), archetypes, --gold each
-                                archetype's gold and hybrid cards as card images, "Made with cubewarden" (unless
-                                --no-footer), then the hidden rules line
+                                archetype's gold and hybrid cards as card images, --numbers each mechanic's count
+                                with links to Scryfall (in the sets the cube's "every card" set rule allows), "Made
+                                with cubewarden" (unless --no-footer), then the hidden rules line
   export csv [--status <status>]  the whole list as a CSV for CubeCobra's Replace with CSV, with mechanic tags; status
                                 empty by default (CubeCobra gives new cards "Not Owned"), or one of Not Owned,
                                 Ordered, Owned, Premium Owned, Proxied, Borrowed

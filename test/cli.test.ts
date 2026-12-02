@@ -204,6 +204,15 @@ describe("cubewarden CLI", () => {
     expect(r.out).toContain("Made with [cubewarden](https://cubewarden.vercel.app)");
     expect((await cli(dir, "about", "--no-footer")).out).not.toContain("Made with");
   });
+  it("about --numbers searches Scryfall in the sets the cube's \"every card\" set rule allows", async () => {
+    const dir = setup();
+    const p = JSON.parse(readFileSync(join(dir, "cubewarden.json"), "utf8"));
+    p.config.rules.push(rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)"));
+    writeFileSync(join(dir, "cubewarden.json"), JSON.stringify(p));
+    const line = (await cli(dir, "about", "--numbers")).out.split("\n").find((l) => l.startsWith("- Flyers"))!;
+    expect(line).toContain("[Scryfall](https://scryfall.com/search?q=");
+    expect(line).toContain(encodeURIComponent("(s:fdn or s:tmt)").replace(/%20/g, "+").replace(/\(/g, "%28").replace(/\)/g, "%29"));
+  });
   it("export csv leaves the status to CubeCobra unless --status names one", async () => {
     const dir = setup();
     expect((await cli(dir, "export", "csv")).out.split("\n")[1]).toContain(",common,,,Non-foil,");

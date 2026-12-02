@@ -95,6 +95,17 @@ describe("About text for CubeCobra", () => {
     expect(line).toContain(`[see on CubeCobra](https://cubecobra.com/cube/list/sample?f=tag%3A%22WU%20Flyers%22)`);
     expect(line).toContain("[Scryfall](https://scryfall.com/search?q=");
   });
+  it("limits the Scryfall links to the sets of the cube's \"every card\" set rule, unless sets are given", async () => {
+    const qs = (md: string) => md.split("\n").filter((l) => l.includes("[Scryfall]("))
+      .map((l) => new URL(l.match(/\[Scryfall\]\(([^)]+)\)/)![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q")!);
+    const withSets: Config = { ...CFG, rules: [...CFG.rules, rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)")] };
+    const limited = qs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false }));
+    expect(limited.length).toBeGreaterThan(0);
+    for (const q of limited) expect(q).toMatch(/ \(s:fdn or s:tmt\)$/);
+    const given = qs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, sets: ["dft"] }));
+    for (const q of given) expect(q).toMatch(/ \(s:dft\)$/);
+    for (const q of qs(await aboutMarkdown(CFG, report, { numbers: true, saveRules: false }))) expect(q).not.toMatch(/\bs:/);
+  });
   it("ends with a link to cubewarden, then the hidden rules line after a blank line", async () => {
     const lines = (await aboutMarkdown(CFG, report)).trimEnd().split("\n");
     expect(lines.at(-3)).toBe("Made with [cubewarden](https://cubewarden.vercel.app)");

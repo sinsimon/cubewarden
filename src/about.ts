@@ -12,6 +12,7 @@ import { colorSet, WUBRG } from "./colors.ts";
 import { formatConstraint } from "./constraint.ts";
 import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
+import { allowedSets } from "./printing.ts";
 import { toScryfall, type ScryfallScope } from "./scryfall.ts";
 
 import { REPO_URL, SITE_URL } from "./site.ts";
@@ -34,7 +35,7 @@ export interface AboutOptions {
   saveRules?: boolean;
   /** CubeCobra cube id, for "see on CubeCobra" links. */
   cubeId?: string | null;
-  /** Allowed sets, added to Scryfall links. */
+  /** Sets added to the Scryfall links; by default the sets the cube's "every card" set rule allows (none without one). */
   sets?: string[];
   /** The archetype star as an image: the cubewarden star link when config.cube.starLink, else config.cube.starImage;
    *  left out while there is no http(s) address. */
@@ -113,6 +114,7 @@ function scopeLabel(r: Rule, config: Config): string {
 
 export async function aboutMarkdown(config: Config, report: Report, opts: AboutOptions = {}): Promise<string> {
   const o: AboutOptions = { cube: true, colors: true, archetypes: true, mechanics: true, numbers: false, rules: false, saveRules: true, footer: true, ...opts };
+  o.sets ??= allowedSets(config) ?? undefined;
   const out: string[] = [`# ${config.cube.name || "My cube"}`, ""];
   if (o.cube && config.cube.description?.trim()) out.push(config.cube.description.trim(), "");
   const star = o.star ? starImageLine(config.cube.starLink ? starUrl(config) : config.cube.starImage) : "";

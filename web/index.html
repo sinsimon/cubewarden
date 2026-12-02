@@ -1095,14 +1095,6 @@ function mechText(filter, res) { return safeRuleText({ filter, measure: (res && 
 function gateRules() { return E.cubeGateRules(S.config); }
 function gateLabel(short) { const n = gateRules().length; return short ? `Outside: only cards your cube rules allow (${n})` : `Only cards your cube rules allow (${n} rule${n > 1 ? "s" : ""})`; }
 function gateTitle() { return gateRules().map((r) => `${r.name}: ${E.ruleToText(r)}`).join("\n"); }
-function allowedSets() {
-  const out = new Set();
-  for (const r of S.config.rules) {
-    if (r.scope.kind !== "cube" || !r.measure || r.measure.kind !== "every" || !r.filter) continue;
-    (function walk(f) { if (!f) return; if (f.field === "set" && !f.not) [].concat(f.value).forEach((s) => out.add(String(s).toLowerCase())); (f.items || []).forEach(walk); })(r.filter);
-  }
-  return out.size ? [...out] : null;
-}
 /** The mechanics member:<v> stands for: any, primary, secondary or one mechanic id. */
 function memberMechs(ms, v) {
   if (v === "any" || v == null) return ms;
@@ -2631,7 +2623,7 @@ const scheduleDraft = debounce(() => {
 }, 140);
 function scryFor(filter, sc) {
   const scope = sc.kind === "color" ? { kind: "color", color: sc.color } : sc.kind === "archetype" && archOf(sc) ? { kind: "archetype", colors: archOf(sc).colors } : null;
-  try { return E.toScryfall(filter, { scope, sets: allowedSets() || undefined, mechanics: mechList(S.config, sc) || undefined }); } catch (e) { return null; }
+  try { return E.toScryfall(filter, { scope, sets: setsAllowed() || undefined, mechanics: mechList(S.config, sc) || undefined }); } catch (e) { return null; }
 }
 function scryHtml(filter, sc) {
   const x = scryFor(filter, sc); if (!x) return "";

@@ -57,8 +57,9 @@ Edit Primer, first tab, which the overview also shows):
 an optional intro, the archetype star as an image (the cubewarden star link, `https://cubewarden.vercel.app/star.svg?WU=…`,
 drawn on the fly from the archetype names in the link with nothing stored; or download the PNG, upload it anywhere
 that gives an https address and paste the address: CubeCobra shows no other kind of image), each archetype's name and description, its gold and
-hybrid cards as CubeCobra card images (`[[!Name|id]]`, nothing to upload), and a "Made with cubewarden" link, each
-part a checkbox (`cubewarden about --star --gold --no-footer` on the command line). It ends with one hidden line (`[cubewarden-v1]: cw:…`, a markdown link definition CubeCobra never displays) that holds
+hybrid cards as CubeCobra card images (`[[!Name|id]]`, nothing to upload), optionally each mechanic's current count
+with links to CubeCobra and Scryfall (searched in the sets your "every card" set rule allows), and a "Made with
+cubewarden" link, each part a checkbox (`cubewarden about --star --gold --no-footer` on the command line). It ends with one hidden line (`[cubewarden-v1]: cw:…`, a markdown link definition CubeCobra never displays) that holds
 your rules, so importing the cube again restores them.
 
 ### Printings
