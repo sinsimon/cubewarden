@@ -16,7 +16,10 @@ export {
   type CubeCobraCube, type CubeCobraJson,
 } from "./cubecobra.ts";
 export { CARD_STATUSES, changelist, diff, exportCsv, mechanicTags, type CardStatus, type Diff } from "./export.ts";
-export { aboutMarkdown, cardImageRow, goldCards, REPO_URL, SITE_URL, starImageLine, type AboutOptions } from "./about.ts";
+export {
+  removeShowcaseEntry, setShowcaseEntry, showcaseCards, showcaseLine, showcaseScryfall, showcaseTags, shownShowcase, type ShowcaseInput, type ShowcaseLine,
+} from "./showcase.ts";
+export { aboutMarkdown, cardImageRow, goldCards, showcaseLines, REPO_URL, SITE_URL, starImageLine, type AboutOptions } from "./about.ts";
 export {
   createWorkspace, cubeAllows, scopeToText, sortCards, summarizeCard, SEARCH_SOURCES, SORT_KEYS, type SearchSource,
   type AboutParts, type AboutSettings, type ArchetypeInput, type ArchetypeLine, type CardSummary, type Changes, type PrintingOptions, type PrintingSwitch, type CheckResult, type Delta, type Explanation, type Finding, type MechanicInput, type Project, type RuleInput, type RuleLine, type SortKey, type Workspace,

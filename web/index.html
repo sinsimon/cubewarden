@@ -533,6 +533,11 @@ input[type=checkbox],input[type=radio]{accent-color:var(--accent)}
 .about-extra:empty{display:none}
 .about-extra .fld{display:flex;flex-direction:column;gap:5px}.about-extra .fld>label{font-weight:600;font-size:12.5px}
 .about-extra .help{font-size:12px}
+.sc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 0;border-bottom:1px solid var(--line)}
+.sc-row .sc-src{font-size:12px;min-width:0;overflow-wrap:anywhere}
+.sc-pick{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:4px 8px}
+.sc-pick h5{margin:8px 0 2px;font-size:11.5px;color:var(--ink-3);font-weight:600}
+.sc-pick label{display:flex;gap:6px;align-items:center;font-size:12.5px;padding:1px 0}
 .star-warn[hidden],.star-warn-line[hidden]{display:none}
 .star-warn{color:var(--near);font-size:11.5px;font-weight:600;margin-left:4px}
 .star-warn-line{color:var(--near);font-size:12px;font-weight:600}
@@ -3478,8 +3483,8 @@ function ovSharedRow(r, kind) {
   return `<button class="ov-row" data-ovscope="${kind}">${stGlyph(st.main)}<span class="nm"><i class="pip shared-ic">∗</i><span>${SHARED_NAME[kind]}</span>${st.warn ? '<span class="warnmark">!</span>' : ""}</span><span class="r">${sr.rules.length} shared rule${sr.rules.length > 1 ? "s" : ""}</span>${why ? `<span class="why">${why}</span>` : ""}</button>`;
 }
 /* ================= About for CubeCobra ================= */
-const ABOUT_PARTS = [["cube", "Intro"], ["star", "Star image"], ["colors", "Colours"], ["archetypes", "Archetypes"], ["mechanics", "Archetype mechanics"], ["gold", "Gold cards"], ["numbers", "Include current numbers"], ["rules", "Design rules"], ["footer", "Made with cubewarden"]];
-function aboutOpts() { U.about = Object.assign({ cube: true, star: true, colors: true, archetypes: true, mechanics: true, gold: true, numbers: false, rules: false, footer: true, saveMode: "hidden" }, U.about || {}); return U.about; }
+const ABOUT_PARTS = [["cube", "Intro"], ["star", "Star image"], ["colors", "Colours"], ["archetypes", "Archetypes"], ["mechanics", "Archetype mechanics"], ["gold", "Gold cards"], ["numbers", "Include current numbers"], ["showcase", "Showcase"], ["rules", "Design rules"], ["footer", "Made with cubewarden"]];
+function aboutOpts() { U.about = Object.assign({ cube: true, star: true, colors: true, archetypes: true, mechanics: true, gold: true, numbers: false, showcase: true, rules: false, footer: true, saveMode: "hidden" }, U.about || {}); return U.about; }
 /** The About parts window.cubewarden.about() starts from: the checkboxes, and the hidden line as the save mode says. */
 function aboutParts() { const o = aboutOpts(); return Object.assign(Object.fromEntries(ABOUT_PARTS.map(([k]) => [k, !!o[k]])), { saveRules: o.saveMode !== "primer" }); }
 function manaSyms(colors) { return [...(colors || "")].map((c) => `{${c}}`).join(""); }
@@ -3543,6 +3548,8 @@ function aboutMarkdown(forPreview) {
       }
     }
   }
+  // Showcase sections: cube cards as images (the same lines as window.cubewarden.about()).
+  out.push(...E.showcaseLines(cfg, { showcase: !!o.showcase, numbers: o.numbers, cubeId: cubeCobraId(), sets: setsAllowed() || undefined, cards: { ids: S.current, cardsById: byId } }));
   if (o.rules) {
     const rules = cfg.rules.filter((r) => (r.description || "").trim());
     if (rules.length) {
@@ -3597,6 +3604,94 @@ async function checkPasted() {
     out.innerHTML = `<span style="color:var(--ok)">✓ Readable: ${st.rules} rules, ${st.archetypes} archetypes, ${st.mechanics} mechanics${cfg.savedAt ? `, saved ${esc(cfg.savedAt)}` : ""}.</span>`;
   } catch (e) { out.innerHTML = `<span style="color:var(--fail)">The rules are there but damaged, so they can't be read. Copy them again from cubewarden and paste them unchanged.</span>`; }
 }
+/* ---- showcase: sections of cube cards shown as images in the About (config.showcase) ---- */
+/** Every mechanic and rule a showcase section can take its cards from, by id: its name and where it lives. A rule
+ *  that is a mechanic's target is the mechanic itself, so only the mechanic is listed. */
+function showcaseSources() {
+  const by = new Map(), add = (id, name, where, kind) => { const x = by.get(id); if (x) { if (!x.where.includes(where)) x.where.push(where); } else by.set(id, { id, name, where: [where], kind }); };
+  for (const c of S.config.colors) for (const m of c.mechanics || []) add(m.id, m.name, CNAME[c.code] || c.code, "mechanic");
+  for (const a of S.config.archetypes) for (const m of a.mechanics || []) add(m.id, m.name, archLabel(a), "mechanic");
+  for (const r of S.config.rules) if (!E.mechanicOfRule(S.config, r)) add(r.id, r.name, ruleScopeLabel(r), "rule");
+  return by;
+}
+function showcaseRefLabel(id, src = showcaseSources()) { const x = src.get(id); return x ? `${x.name} (${x.where.join(", ")})` : `${id} (no longer in the project)`; }
+function showcaseHtml() {
+  const L = S.config.showcase || [], src = showcaseSources();
+  const rows = L.map((e, i) => {
+    const line = E.showcaseLine(e, S.config, S.current, byId), n = line.cards.length;
+    const from = [line.filter ? `<code>${esc(line.filter)}</code>` : "", ...line.refs.map((r) => esc(showcaseRefLabel(r, src)))].filter(Boolean).join(" + ");
+    return `<div class="sc-row" data-sc="${esc(e.id)}">
+      <label class="row help" style="gap:5px" title="Show this section in the About"><input type="checkbox" data-sc-show ${line.show ? "checked" : ""}><b>${esc(e.name)}</b></label>
+      <span class="muted">${n} card${n === 1 ? "" : "s"}</span><span class="muted sc-src">from ${from}</span>
+      <label class="row help" style="gap:4px" title="Also tag its cards “${esc(e.name)}” in the CSV for CubeCobra"><input type="checkbox" data-sc-csv ${line.csvTag ? "checked" : ""}>CSV tag</label>
+      <span class="spacer"></span>
+      <button class="btn sm ghost" data-sc-act="up" ${i ? "" : "disabled"} aria-label="Move ${esc(e.name)} up" title="Move up">↑</button><button class="btn sm ghost" data-sc-act="down" ${i < L.length - 1 ? "" : "disabled"} aria-label="Move ${esc(e.name)} down" title="Move down">↓</button>
+      <button class="btn sm ghost" data-sc-act="edit">Edit</button><button class="btn sm ghost" data-sc-act="rm">Remove</button></div>`;
+  }).join("");
+  return `<div class="fld about-showcase"><label>Showcase: kinds of cards as images</label>
+    ${rows || `<span class="help muted">A section of the About that shows a kind of card from the cube as a row of images, such as the sweepers or the combat tricks: from a filter, or from mechanics and rules you already have. Nothing is checked.</span>`}
+    <div class="row"><button class="btn sm" data-sc-act="add">+ Add section</button></div></div>`;
+}
+/** A change to the showcase list: one undo step, saved, the About redrawn. Returns false when the change failed. */
+function changeShowcase(label, f) {
+  pushUndo(label);
+  try { f(S.config); } catch (err) { undoStack.pop(); toast(err.message); return false; }
+  save(); renderAbout(); return true;
+}
+function openShowcaseModal(entry) {
+  const isNew = !entry, src = [...showcaseSources().values()];
+  const w = { name: entry ? entry.name : "", filter: entry && entry.filter ? E.filterToText(entry.filter) : "", refs: new Set(entry ? (entry.refs || []).filter((id) => src.some((x) => x.id === id)) : []), csvTag: !!(entry && entry.csvTag), find: "" };
+  const idFor = () => {
+    if (!isNew) return entry.id;
+    const base = E.slug(w.name) || "showcase", ids = new Set((S.config.showcase || []).map((x) => x.id));
+    let id = base, n = 2; while (ids.has(id)) id = `${base}-${n++}`;
+    return id;
+  };
+  const input = () => ({ id: idFor(), name: w.name.trim() || undefined, filter: w.filter, refs: [...w.refs], csvTag: w.csvTag });
+  const msg = h("div", { class: "help", style: "font-size:12px" });
+  const saveBtn = h("button", { class: "btn primary", type: "button" }, isNew ? "Add section" : "Save");
+  const check = () => {
+    let err = "", cards = [];
+    if (!w.filter.trim() && !w.refs.size) err = "Write a filter or pick mechanics and rules.";
+    else try { const c = clone(S.config), e = E.setShowcaseEntry(c, input()); cards = E.showcaseCards(e, c, S.current, byId); } catch (x) { err = x.message; }
+    saveBtn.disabled = !!err;
+    msg.style.color = err ? "var(--fail)" : "var(--ink-3)";
+    msg.textContent = err || (cards.length ? `${cards.length} cube card${cards.length === 1 ? "" : "s"}: ${cards.slice(0, 12).map((c) => c.name).join(", ")}${cards.length > 12 ? "…" : ""}` : "No cube card matches yet: the section stays out of the About until one does.");
+  };
+  const pick = h("div", { class: "sc-pick" });
+  const drawPick = () => {
+    const q = w.find.trim().toLowerCase(), groups = new Map();
+    for (const x of src) {
+      if (q && !`${x.name} ${x.id} ${x.where.join(" ")}`.toLowerCase().includes(q)) continue;
+      const g = x.where[0] + (x.kind === "rule" ? " · rules" : ""); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x);
+    }
+    const kids = [];
+    for (const [g, xs] of groups) {
+      kids.push(h("h5", null, g));
+      for (const x of xs) {
+        const cb = h("input", { type: "checkbox" }); cb.checked = w.refs.has(x.id);
+        cb.addEventListener("change", () => { if (cb.checked) w.refs.add(x.id); else w.refs.delete(x.id); check(); });
+        kids.push(h("label", { title: x.id }, cb, x.name, x.where.length > 1 ? h("span", { class: "muted" }, ` (${x.where.join(", ")})`) : null));
+      }
+    }
+    pick.replaceChildren(...(kids.length ? kids : [h("div", { class: "kempty" }, src.length ? "Nothing matches." : "No mechanics or rules yet.")]));
+  };
+  drawPick();
+  const csv = h("input", { type: "checkbox" }); csv.checked = w.csvTag; csv.addEventListener("change", () => { w.csvTag = csv.checked; });
+  saveBtn.addEventListener("click", () => {
+    if (!isNew && !(S.config.showcase || []).some((x) => x.id === entry.id)) { closeModal(); toast("This section no longer exists"); return; }
+    const inp1 = input();
+    if (changeShowcase(isNew ? "add showcase section" : "edit showcase section", (cfg) => E.setShowcaseEntry(cfg, inp1))) { closeModal(); toast(isNew ? "Added the section to the About" : "Saved the section"); }
+  });
+  check();
+  openModal([drawerHeadModal(isNew ? "New showcase section" : "Edit showcase section"), h("div", { class: "dr-b" },
+    h("div", { class: "fld" }, h("label", null, "Name, the section's title"), inp("text", w.name, (v) => { w.name = v; check(); }, "e.g. Sweepers")),
+    h("div", { class: "fld" }, h("label", null, "Filter, over the whole cube"), inp("text", w.filter, (v) => { w.filter = v; check(); }, "e.g. otag:sweeper"), h("span", { class: "help muted" }, "Optional. The usual filter syntax; member: and c=scope need a scope, so pick those mechanics below instead.")),
+    h("div", { class: "fld" }, h("span", { class: "lbl" }, "And/or the cards of mechanics and rules you have, each in its own colour or archetype"), inp("search", "", (v) => { w.find = v; drawPick(); }, "Find a mechanic or rule"), pick),
+    h("label", { class: "row help", style: "gap:6px" }, csv, "Also tag its cards with the section's name in the CSV for CubeCobra"),
+    msg),
+    h("div", { class: "dr-f" }, saveBtn, h("button", { class: "btn", type: "button", onclick: closeModal }, "Cancel"))]);
+}
 function renderAbout() {
   const box = $("#about"); if (!box) return;
   refreshRulesBlock().then((changed) => { if (changed && $("#about")) renderAbout(); });
@@ -3612,6 +3707,7 @@ function renderAbout() {
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" data-about-act="star-png">Download PNG</button><button class="btn sm ghost" data-about-act="star-svg">SVG</button>
           <input class="txt" id="aboutStarUrl" style="flex:1;min-width:220px" type="url" placeholder="https://i.imgur.com/….png" value="${esc(link ? E.starUrl(S.config) : url)}" ${link ? "disabled" : ""} aria-label="Star image address"></div>
         <span class="help muted">${link ? "The link above is the image address." : "Or host it yourself: CubeCobra shows images only from an https address on another site, never an uploaded file. Download the PNG (archetype names, no numbers), upload it where it gets a public address (Imgur, or drag it into a GitHub issue or gist), and paste the image address here."}</span><span class="star-warn-line" ${has ? "hidden" : ""}>⚠ No image address yet: the star is left out of the About until you paste one or use the cubewarden link.</span></div>` : ""}
+      ${o.showcase ? showcaseHtml() : ""}
       ${o.gold && o.archetypes ? `<p class="help muted" style="margin:0">Gold cards: the cube's cards whose colours are exactly each archetype's, as CubeCobra card images (<code>[[!Name|id]]</code> in a <code>&lt;&lt;…&gt;&gt;</code> row), gold first, then hybrid (like the rules' <code>c=scope -is:hybrid</code> and <code>is:hybrid</code>). CubeCobra draws the images itself: nothing to upload.</p>` : ""}
     </div>
     <div class="about-panes"><div class="about-prev desc-md">${md(text)}</div><textarea class="txt about-raw" readonly aria-label="Markdown for CubeCobra">${esc(text)}</textarea></div>
@@ -3670,11 +3766,26 @@ $("#overview").addEventListener("change", (e) => {
   }
   const sm = e.target.closest("[data-savemode]");
   if (sm) { aboutOpts().saveMode = sm.dataset.savemode; save(); renderAbout(); return; }
+  const scRow = e.target.closest("[data-sc]");
+  if (scRow && (e.target.matches("[data-sc-show]") || e.target.matches("[data-sc-csv]"))) {
+    const id = scRow.dataset.sc, show = e.target.matches("[data-sc-show]"), on = e.target.checked;
+    changeShowcase(`${show ? (on ? "show" : "hide") : on ? "tag" : "untag"} showcase ${id}`, (cfg) => E.setShowcaseEntry(cfg, show ? { id, show: on } : { id, csvTag: on }));
+    return;
+  }
   const cb = e.target.closest("[data-about]"); if (!cb) return;
   aboutOpts()[cb.dataset.about] = cb.checked; save(); renderAbout();
 });
 $("#overview").addEventListener("click", (e) => {
   if (e.target.closest('[data-about-act="check"]')) { checkPasted(); return; }
+  const sa = e.target.closest("[data-sc-act]");
+  if (sa) {
+    const act = sa.dataset.scAct, row = sa.closest("[data-sc]"), id = row && row.dataset.sc, L = S.config.showcase || [], i = L.findIndex((x) => x.id === id);
+    if (act === "add") openShowcaseModal(null);
+    else if (act === "edit" && i >= 0) openShowcaseModal(L[i]);
+    else if ((act === "up" || act === "down") && i >= 0) changeShowcase(`move showcase ${id}`, (cfg) => E.setShowcaseEntry(cfg, { id, position: i + (act === "up" ? -1 : 1) }));
+    else if (act === "rm" && i >= 0) { if (changeShowcase(`remove showcase ${id}`, (cfg) => E.removeShowcaseEntry(cfg, id))) toast(`Removed “${L[i].name}” from the showcase`, undo); }
+    return;
+  }
   if (e.target.closest('[data-about-act="star-png"]')) { starPngBlob().then((b) => { downloadBlob(b, E.slug(S.config.cube.name || "cube") + "-star.png"); toast("Downloaded the star as PNG"); }, (err) => toast("Could not draw the PNG: " + err.message)); return; }
   if (e.target.closest('[data-about-act="star-svg"]')) { downloadBlob(new Blob([exportStar()], { type: "image/svg+xml" }), E.slug(S.config.cube.name || "cube") + "-star.svg"); toast("Downloaded the star as SVG"); return; }
   if (e.target.closest('[data-about-act="copy-block"]')) {

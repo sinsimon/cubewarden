@@ -44,6 +44,14 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   creates an archetype, which needs `colors` (2 to 5 of W, U, B, R, G, e.g. `"WB"`) and stays off the star until it
   has a name. `cubewarden.removeArchetype(id)` deletes it like the dialog's Delete: its mechanics and the rules scoped
   to it go with it (it returns their ids).
+- `cubewarden.showcase()`, `cubewarden.setShowcase({ id, name, filter, refs, show, csvTag, position })`,
+  `cubewarden.removeShowcase(id)`: the About's showcase sections, each a kind of card from the cube shown as a row of
+  CubeCobra card images (the sweepers, the combat tricks…). Its cards are the cube cards `filter` matches, read over
+  the whole cube (`"otag:sweeper"`; no `member:` or `c=scope`), and the cards of the mechanics or rules whose ids are in
+  `refs` (`["w-sweeper", "b-sweeper"]`), each read in its own colour or archetype, merged. No target: never checked.
+  `setShowcase` changes only the fields given (a new id needs `filter` or `refs`); `show: false` keeps it out of the
+  About; `csvTag: true` also tags its cards with its plain name in `csv()`; `position` is its place in the list (0 =
+  first). `showcase()` lists `{ id, name, filter, refs, show, csvTag, cards }` (`cards`: the ids of its cube cards).
 - `cubewarden.settings()`, `cubewarden.setSettings({ xValue })`: cube-wide settings, saved in the project.
   `xValue` ("X counts as", Cube settings on the page) is what each `{X}` in a mana cost counts in mana value, a whole
   number; 0, the default, is the official rule. `setSettings({ xValue: 2 })` makes `{X}{G}{G}` a 4.
@@ -51,14 +59,16 @@ The page exposes `window.cubewarden`, the same operations as the command line:
   (the cube's description, markdown, first in the About; `""` clears it), the https address of an uploaded star
   image (`""` removes it; CubeCobra shows no other kind of image), and `starLink` (true: the cubewarden star link
   instead, nothing to upload). `await cubewarden.about({ cube, star, colors,
-  archetypes, mechanics, gold, numbers, rules, footer, saveRules })` returns the About text to paste into the cube,
+  archetypes, mechanics, gold, numbers, rules, footer, saveRules, showcase })` returns the About text to paste into the cube,
   each part defaulting to the page's checkboxes: `star` the archetype star image (left out until it has an address:
   the About never carries instructions), `gold` each archetype's gold and hybrid cards as CubeCobra card images (`<<[[!Name|scryfall id]]…>>`),
   `numbers` each mechanic's current count with links to CubeCobra and to Scryfall (the Scryfall search keeps to the
-  sets the cube's "every card" set rule allows, as `printingIssues()` does), `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.
+  sets the cube's "every card" set rule allows, as `printingIssues()` does), `showcase` the showcase sections after the
+  archetypes ("## Name", with `numbers` the count and a Scryfall link, then the card images; `true` = those shown,
+  `false` = none, or a list of ids), `footer` the last line "Made with [cubewarden](https://cubewarden.vercel.app)". Nothing is written to CubeCobra.
 - `cubewarden.csv({ tags, maybeboard, status })`: the whole list as a CSV for CubeCobra's "Replace with CSV", the same
   text as the page's Download CSV: the cube, then the maybeboard (`maybeboard` column `true`; `maybeboard: false`
-  leaves it out), `tags` one per mechanic a card matches, `status` the status column (`""`, the default, lets CubeCobra
+  leaves it out), `tags` one per mechanic a card matches plus the name of each showcase section marked `csvTag`, `status` the status column (`""`, the default, lets CubeCobra
   use its own, "Not Owned"; or `Not Owned`, `Ordered`, `Owned`, `Premium Owned`, `Proxied`, `Borrowed`), each by
   default as the page's controls say. CubeCobra applies tags and status only to the cards the upload adds: cards
   already in the cube in the same printing keep their tags, notes, finish and status.
@@ -70,13 +80,14 @@ The page exposes `window.cubewarden`, the same operations as the command line:
 Where the browser supports WebMCP (`document.modelContext`), the same operations are registered as tools named
 `cubewarden_check`, `cubewarden_explain`, `cubewarden_search`, `cubewarden_try_changes`, `cubewarden_apply_changes`,
 `cubewarden_rules`, `cubewarden_set_rule`, `cubewarden_mechanics`, `cubewarden_set_mechanic`, `cubewarden_archetypes`,
-`cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_changes`,
+`cubewarden_set_archetype`, `cubewarden_remove_archetype`, `cubewarden_showcase`, `cubewarden_set_showcase`,
+`cubewarden_remove_showcase`, `cubewarden_changes`,
 `cubewarden_maybeboard`, `cubewarden_printings`, `cubewarden_set_printing`, `cubewarden_printing_issues`,
 `cubewarden_use_allowed_printings`, `cubewarden_settings`, `cubewarden_set_settings`, `cubewarden_csv`, `cubewarden_star_url`, `cubewarden_about`,
 `cubewarden_about_settings`, `cubewarden_set_about_settings`, `cubewarden_syntax`.
 
 Ask the person before `applyChanges`, `setPrinting`, `useAllowedPrintings`, `setRule`, `removeRule`, `setArchetype`,
-`removeArchetype`, `setSettings` or `setAboutSettings`: they change the cube they are working on.
+`removeArchetype`, `setSettings`, `setAboutSettings`, `setShowcase` or `removeShowcase`: they change the cube they are working on.
 
 ## For agents in a terminal
 

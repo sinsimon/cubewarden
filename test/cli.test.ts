@@ -221,8 +221,24 @@ describe("cubewarden CLI", () => {
     expect(bad.code).toBe(2);
     expect(bad.out).toMatch(/Not Owned/);
   });
+  it("showcase set/rm keeps About sections of cube cards; about --showcase picks them, --no-showcase drops them", async () => {
+    const dir = setup();
+    const set = await cli(dir, "showcase", "set", "tricks", "--name", "Combat tricks", "--filter", "t:instant", "--csv-tag");
+    expect(set.code).toBe(0);
+    expect((await cli(dir, "showcase", "set", "picks", "--name", "Picks", "--refs", "fly,w-cre", "--hide")).code).toBe(0);
+    const list = JSON.parse((await cli(dir, "showcase", "--json")).out);
+    expect(list.map((x: { id: string; show: boolean; cards: string[] }) => [x.id, x.show, x.cards])).toEqual([["tricks", true, ["W3"]], ["picks", false, ["W1", "W2"]]]);
+    expect((await cli(dir, "about")).out).toContain("## Combat tricks\n\n<<[[!W3]]>>");
+    expect((await cli(dir, "about")).out).not.toContain("## Picks");
+    expect((await cli(dir, "about", "--showcase", "picks")).out).toContain("## Picks\n\n<<[[!W1]][[!W2]]>>");
+    expect((await cli(dir, "about", "--no-showcase")).out).not.toContain("## Combat tricks");
+    expect((await cli(dir, "export", "csv")).out).toContain('"Combat tricks"');
+    expect((await cli(dir, "showcase", "set", "x", "--refs", "nope")).out).toMatch(/Unknown mechanic or rule "nope"/);
+    expect((await cli(dir, "showcase", "rm", "tricks")).code).toBe(0);
+    expect((await cli(dir, "about")).out).not.toContain("## Combat tricks");
+  });
   it("prints help listing every command", async () => {
     const r = await cli(setup(), "help");
-    for (const c of ["check", "explain", "search", "try", "apply", "rules", "rule set", "changes", "about", "export", "import", "syntax", "serve", "mechanic set", "archetypes", "archetype set", "archetype rm", "maybeboard [--add", "--maybeboard", "printing <card>", "printings [fix"]) expect(r.out).toContain(c);
+    for (const c of ["check", "explain", "search", "try", "apply", "rules", "rule set", "changes", "about", "export", "import", "syntax", "serve", "mechanic set", "archetypes", "archetype set", "archetype rm", "maybeboard [--add", "--maybeboard", "printing <card>", "printings [fix", "showcase set", "showcase rm", "--no-showcase"]) expect(r.out).toContain(c);
   });
 });

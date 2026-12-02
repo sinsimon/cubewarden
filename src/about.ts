@@ -14,6 +14,7 @@ import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
 import { allowedSets } from "./printing.ts";
 import { toScryfall, type ScryfallScope } from "./scryfall.ts";
+import { showcaseCards, showcaseScryfall, shownShowcase } from "./showcase.ts";
 
 import { REPO_URL, SITE_URL } from "./site.ts";
 import { starUrl } from "./star-svg.ts";
@@ -46,6 +47,9 @@ export interface AboutOptions {
   cards?: { ids: string[]; cardsById: Record<string, Card> };
   /** End with "Made with cubewarden" (default true). */
   footer?: boolean;
+  /** The showcase sections (config.showcase), after the archetypes: true (default) = the entries not hidden, false =
+   *  none, a list = these entry ids. Needs cards. */
+  showcase?: boolean | string[];
 }
 
 /**
@@ -75,6 +79,30 @@ export function goldLines(colors: string, ids: string[], cardsById: Record<strin
   const g = goldCards(colors, ids, cardsById), out: string[] = [];
   if (g.gold.length) out.push("**Gold cards**", "", cardImageRow(g.gold), "");
   if (g.hybrid.length) out.push("**Hybrid cards**", "", cardImageRow(g.hybrid), "");
+  return out;
+}
+
+/**
+ * The showcase sections: for each entry with cube cards, "## Name", with numbers a line with the count and links
+ * (CubeCobra when its cards carry the tag in the CSV, Scryfall in the allowed sets), then its cards as one row of
+ * card images. Entries without cube cards are left out.
+ */
+export function showcaseLines(config: Config, o: Pick<AboutOptions, "showcase" | "numbers" | "cubeId" | "sets" | "cards">): string[] {
+  if (!o.cards) return [];
+  const out: string[] = [];
+  for (const e of shownShowcase(config, o.showcase ?? true)) {
+    const cards = showcaseCards(e, config, o.cards.ids, o.cards.cardsById);
+    if (!cards.length) continue;
+    out.push(`## ${e.name}`, "");
+    if (o.numbers) {
+      const links: string[] = [];
+      if (o.cubeId && e.csvTag) links.push(`[see on CubeCobra](${mdUrl(cubeCobraListUrl(o.cubeId, `tag:"${e.name}"`))})`);
+      const sq = showcaseScryfall(e, config, o.sets);
+      if (sq) links.push(`[Scryfall](${mdUrl(sq.url)})`);
+      out.push(`${cards.length} card${cards.length === 1 ? "" : "s"}${links.length ? " · " + links.join(" · ") : ""}`, "");
+    }
+    out.push(cardImageRow(cards), "");
+  }
   return out;
 }
 
@@ -151,6 +179,7 @@ export async function aboutMarkdown(config: Config, report: Report, opts: AboutO
       }
     }
   }
+  out.push(...showcaseLines(config, o));
   if (o.rules) {
     const rules = config.rules.filter((r) => r.description?.trim());
     if (rules.length) {

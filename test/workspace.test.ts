@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createWorkspace, parseFilter, type Project } from "../src/index.ts";
+import { createWorkspace, decodeRules, encodeRules, parseFilter, type Project } from "../src/index.ts";
 import { BY_ID, CARDS, card, config, rule } from "./fixtures/cards.ts";
 
 // The cube holds W1 W2 W3 U1 WU1 L1; the rest of CARDS plus two extra white cards are outside it.
@@ -506,5 +506,105 @@ describe("the CSV for CubeCobra's Replace with CSV", () => {
     const lines = withMaybe().csv({ status: "Owned" }).split("\n");
     expect(lines.slice(1).every((l) => l.includes(",common,,Owned,Non-foil,"))).toBe(true);
     expect(() => withMaybe().csv({ status: "Mine" as never })).toThrow(/Not Owned, Ordered, Owned, Premium Owned, Proxied, Borrowed/);
+  });
+});
+
+describe("About showcase: sections of cube cards, no rule behind them", () => {
+  // In the cube: W1 (creature, mv 2), W2 (flying creature, mv 3), W3 (instant, mv 1), U1, WU1, L1.
+  const withShowcase = () => {
+    const w = ws();
+    w.setShowcase({ id: "tricks", name: "Combat tricks", filter: "t:instant" });
+    w.setShowcase({ id: "picks", name: "Picks", refs: ["fly", "w-cre"] });
+    return w;
+  };
+  const sq = (line: string) => new URL(line.match(/\[Scryfall\]\(([^)]+)\)/)![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q");
+
+  it("takes a custom filter over the whole cube, or the cards of mechanics and rules already in the project, merged", () => {
+    const w = withShowcase();
+    expect(w.showcase()).toEqual([
+      { id: "tricks", name: "Combat tricks", filter: "t:instant", refs: [], show: true, csvTag: false, cards: ["W3"] },
+      { id: "picks", name: "Picks", filter: "", refs: ["fly", "w-cre"], show: true, csvTag: false, cards: ["W1", "W2"] }, // fly: W2; White creatures: W1, W2
+    ]);
+  });
+  it("is never checked: check() is the same with or without it", () => {
+    expect(withShowcase().check()).toEqual(ws().check());
+  });
+  it("adds one section per entry after the archetypes: a row of card images, cheapest first", async () => {
+    const md = await withShowcase().about({ saveRules: false });
+    expect(md).toContain("### Azorius Flyers {W}{U}\n\n- Flyers\n\n## Combat tricks\n\n<<[[!W3]]>>\n\n## Picks\n\n<<[[!W1]][[!W2]]>>\n\nMade with [cubewarden]");
+  });
+  it("with numbers, says how many cards and links Scryfall in the allowed sets (and CubeCobra when the cards carry the tag)", async () => {
+    const w = withShowcase();
+    w.project.cubeId = "mycube";
+    w.setShowcase({ id: "tricks", csvTag: true });
+    const lines = (await w.about({ numbers: true, saveRules: false })).split("\n");
+    const tricks = lines[lines.indexOf("## Combat tricks") + 2];
+    expect(tricks).toMatch(/^1 card · \[see on CubeCobra\]\(https:\/\/cubecobra\.com\/cube\/list\/mycube\?f=tag%3A%22Combat%20tricks%22\) · \[Scryfall\]/);
+    expect(sq(tricks)).toBe("t:instant (s:fdn or s:trk)");
+    const picks = lines[lines.indexOf("## Picks") + 2];
+    expect(picks).toMatch(/^2 cards · \[Scryfall\]/);
+    expect(sq(picks)).toBe("((kw:flying c<=wu -c:c -t:land) or (t:creature c=w -t:land)) (s:fdn or s:trk)");
+  });
+  it("shows or hides each entry, and about() can choose the entries itself", async () => {
+    const w = withShowcase();
+    expect(w.setShowcase({ id: "tricks", show: false }).show).toBe(false);
+    expect(w.project.config.showcase![0].hidden).toBe(true);
+    const md = await w.about({ saveRules: false });
+    expect(md).not.toContain("## Combat tricks");
+    expect(md).toContain("## Picks");
+    const chosen = await w.about({ showcase: ["tricks"], saveRules: false });
+    expect(chosen).toContain("## Combat tricks");
+    expect(chosen).not.toContain("## Picks");
+    expect(await w.about({ showcase: false, saveRules: false })).not.toMatch(/## (Picks|Combat tricks)/);
+    await expect(w.about({ showcase: ["nope"] })).rejects.toThrow(/Unknown showcase "nope"/);
+  });
+  it("leaves the About as it was without entries to show", async () => {
+    const plain = await ws().about({ saveRules: false, numbers: true });
+    const w = withShowcase();
+    w.setShowcase({ id: "tricks", show: false });
+    w.setShowcase({ id: "picks", show: false });
+    expect(await w.about({ saveRules: false, numbers: true })).toBe(plain);
+  });
+  it("tags its cards in the CSV with the plain name only when asked", () => {
+    const w = withShowcase();
+    const row = (csv: string, name: string) => csv.split("\n").find((l) => l.startsWith(`"${name}"`))!;
+    expect(row(w.csv(), "W3")).toContain(',"",,');
+    w.setShowcase({ id: "tricks", csvTag: true });
+    w.setShowcase({ id: "picks", csvTag: true });
+    expect(row(w.csv(), "W3")).toContain(',"Combat tricks",,');
+    expect(row(w.csv(), "W2")).toContain(',"WU Flyers;Picks",,');
+    expect(row(w.csv({ tags: false }), "W3")).toContain(',"",,');
+  });
+  it("edits only the fields given, moves entries with position, and removes them", () => {
+    const w = withShowcase();
+    w.setShowcase({ id: "tricks", csvTag: true });
+    expect(w.setShowcase({ id: "tricks", name: "Tricks" })).toMatchObject({ name: "Tricks", filter: "t:instant", csvTag: true });
+    w.setShowcase({ id: "picks", position: 0 });
+    expect(w.showcase().map((x) => x.id)).toEqual(["picks", "tricks"]);
+    w.removeShowcase("tricks");
+    expect(() => w.removeShowcase("tricks")).toThrow(/Unknown showcase "tricks"/);
+    w.removeShowcase("picks");
+    expect(w.project.config.showcase).toBeUndefined();
+  });
+  it("refuses entries it cannot show", () => {
+    const w = ws();
+    expect(() => w.setShowcase({ id: "x", name: "X" })).toThrow(/filter or refs/);
+    expect(() => w.setShowcase({ id: "x", refs: ["nope"] })).toThrow(/Unknown mechanic or rule "nope"/);
+    expect(() => w.setShowcase({ id: "x", filter: "member:any" })).toThrow(/whole cube/);
+    expect(() => w.setShowcase({ id: "x", filter: "c=scope" })).toThrow(/whole cube/);
+    expect(() => w.setShowcase({ id: "x", filter: "foo:bar" })).toThrow(/Unknown filter "foo"/);
+    expect(() => w.setShowcase({ id: "Not an id", filter: "t:instant" })).toThrow(/lower-case/);
+    expect(w.project.config.showcase).toBeUndefined();
+  });
+  it("travels with the project and the saved rules, and skips a reference that no longer exists", async () => {
+    const w = withShowcase();
+    const again = createWorkspace(JSON.parse(JSON.stringify(w.project)), cardsById);
+    expect(again.showcase()).toEqual(w.showcase());
+    const decoded = await decodeRules(await encodeRules(w.project.config));
+    expect(decoded?.showcase).toEqual(w.project.config.showcase);
+    w.removeMechanic("fly");
+    expect(w.showcase().find((x) => x.id === "picks")!.cards).toEqual(["W1", "W2"]); // White creatures still has them
+    w.setRule({ id: "w-cre", text: "count(t:creature mv>=3) >= 1" });
+    expect(await w.about({ saveRules: false })).toContain("## Picks\n\n<<[[!W2]]>>");
   });
 });

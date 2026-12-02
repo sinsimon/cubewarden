@@ -17,6 +17,7 @@ import {
   allowedPrinting, allowedSets, choosePrinting, findPrinting, parsePrintingRef, printingChanges, printingIssues, printingLabel, printingsOf,
   showPrintings, type PrintingChange, type PrintingIssue,
 } from "./printing.ts";
+import { removeShowcaseEntry, setShowcaseEntry, showcaseLine, showcaseTags, type ShowcaseInput, type ShowcaseLine } from "./showcase.ts";
 import { slug } from "./slug.ts";
 import { parseFilter, parseRule, ruleToText } from "./syntax.ts";
 
@@ -512,7 +513,12 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
      */
     csv(o: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" } = {}): string {
       const mb = o.maybeboard === false ? [] : (project.maybeboard ?? []).filter((id) => cardsById[id]);
-      return exportCsv(project.current, cardsById, { maybeboard: mb, status: o.status ?? "", ...(o.tags === false ? {} : { tags: mechanicTags(project.config, report()) }) });
+      if (o.tags === false) return exportCsv(project.current, cardsById, { maybeboard: mb, status: o.status ?? "" });
+      // Mechanic tags ("WU Flyers"), then the showcase entries marked csvTag, by their plain name ("Sweepers").
+      const tags = mechanicTags(project.config, report());
+      for (const [id, names] of Object.entries(showcaseTags(project.config, project.current, cardsById)))
+        for (const n of names) if (!(tags[id] ||= []).includes(n)) tags[id].push(n);
+      return exportCsv(project.current, cardsById, { maybeboard: mb, status: o.status ?? "", tags });
     },
 
     /** The cubewarden star link of this cube: /star.svg on the hosted page, drawn from the named archetypes. SVG only. */
@@ -543,8 +549,30 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       return api.aboutSettings();
     },
 
+    /** The About's showcase entries, in order, each with the ids of its cube cards. */
+    showcase(): ShowcaseLine[] {
+      return (project.config.showcase || []).map((e) => showcaseLine(e, project.config, project.current, cardsById));
+    },
+
+    /**
+     * Creates or changes a showcase entry: a section of the About with cube cards as images. Only the fields given;
+     * a new id needs a filter (read over the whole cube) or refs (ids of mechanics or rules in the project).
+     */
+    setShowcase(input: ShowcaseInput): ShowcaseLine {
+      const e = setShowcaseEntry(project.config, input);
+      notify();
+      return showcaseLine(e, project.config, project.current, cardsById);
+    },
+
+    removeShowcase(id: string) {
+      removeShowcaseEntry(project.config, id);
+      notify();
+    },
+
     /** The About text to paste into the cube on CubeCobra. Parts as the page's checkboxes; gold cards come from the cube. */
     about(parts: AboutParts = {}): Promise<string> {
+      if (Array.isArray(parts.showcase)) for (const id of parts.showcase)
+        if (!(project.config.showcase || []).some((e) => e.id === id)) return Promise.reject(new Error(`Unknown showcase "${id}" (see showcase())`));
       return aboutMarkdown(project.config, report(), { cubeId: project.cubeId ?? null, ...parts, cards: { ids: project.current, cardsById } });
     },
 

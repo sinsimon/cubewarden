@@ -112,6 +112,22 @@ export interface ColorConfig {
   mechanics: Mechanic[];
 }
 
+/**
+ * A section of the About showing cube cards as images, such as the sweepers or the combat tricks. Its cards are the
+ * cube cards a filter matches (read over the whole cube), the cards of mechanics and rules already in the project
+ * (refs: their ids, any scope, each read in its own scope as it counts them), or both, merged. It has no target and
+ * is never checked. hidden: kept but left out of the About. csvTag: its cards also get a CubeCobra tag with its name
+ * in the CSV export.
+ */
+export interface ShowcaseEntry {
+  id: string;
+  name: string;
+  filter?: Filter | null;
+  refs?: string[];
+  hidden?: boolean;
+  csvTag?: boolean;
+}
+
 export interface Config {
   version: 1;
   /** xValue: what each {X} in a mana cost counts in mana value ("X counts as"); absent = 0, the official rule.
@@ -123,6 +139,8 @@ export interface Config {
   archetypes: Archetype[];
   rules: Rule[];
   references?: { id: string; name: string }[];
+  /** The About's showcase sections, in order (see ShowcaseEntry). */
+  showcase?: ShowcaseEntry[];
 }
 
 export interface Card {

@@ -48,13 +48,21 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   archetype set <id> [--name "…"] [--colors WU] [--description "…"]  change an archetype (only the flags given),
                                 or create one from a new id (--colors needed: 2 to 5 of WUBRG)
   archetype rm <id>             delete an archetype with its mechanics and the rules scoped to it
+  showcase                      the About's showcase sections: cube cards shown as images (sweepers, combat tricks…)
+  showcase set <id> [--name "…"] [--filter "<filter>"] [--refs <id>,<id>] [--show|--hide] [--csv-tag|--no-csv-tag]
+                                [--position <n>]   create or change one (only the flags given): its cards are the
+                                cube cards the filter matches (whole cube) and the cards of the mechanics or rules
+                                named in --refs (each in its own scope), merged; no target, never checked. --csv-tag
+                                also tags its cards in the CSV with its name; --position moves it (0 = first)
+  showcase rm <id>
   changes                       adds and removes against the imported list
   maybeboard [--add <card>] [--remove <card>]  cards kept aside (CubeCobra's maybeboard); lists them without flags
-  about [--numbers] [--star] [--gold] [--no-footer] [--cube-id <id>]
+  about [--numbers] [--star] [--gold] [--no-footer] [--cube-id <id>] [--showcase <id>,<id> | --no-showcase]
                                 About text for CubeCobra: intro (the cube's description), --star the archetype
                                 star image (config.cube.starImage, an https address), archetypes, --gold each
                                 archetype's gold and hybrid cards as card images, --numbers each mechanic's count
-                                with links to Scryfall (in the sets the cube's "every card" set rule allows), "Made
+                                with links to Scryfall (in the sets the cube's "every card" set rule allows), the
+                                showcase sections not hidden (--showcase: these ones, --no-showcase: none), "Made
                                 with cubewarden" (unless --no-footer), then the hidden rules line
   export csv [--status <status>]  the whole list as a CSV for CubeCobra's Replace with CSV, with mechanic tags; status
                                 empty by default (CubeCobra gives new cards "Not Owned"), or one of Not Owned,
@@ -68,7 +76,8 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
 `;
 
 interface Args { _: string[]; flags: Record<string, string[]>; bool: Set<string> }
-const BOOL = new Set(["json", "numbers", "star", "gold", "no-footer", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse"]);
+const BOOL = new Set(["json", "numbers", "star", "gold", "no-footer", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse",
+  "show", "hide", "csv-tag", "no-csv-tag", "no-showcase"]);
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {}, bool: new Set() };
   for (let i = 0; i < argv.length; i++) {
@@ -176,6 +185,26 @@ export async function run(argv: string[], io: Io): Promise<number> {
         if (rest[0] === "rm" && rest[1]) { w.removeMechanic(rest[1]); await save(w.project); out({ removed: rest[1] }, `removed ${rest[1]}`); return 0; }
         throw new UsageError('use: mechanic set <id> --text "<filter> >= n" … or mechanic rm <id>');
       }
+      case "showcase": {
+        const w = await load();
+        if (!rest[0]) {
+          const r = w.showcase();
+          out(r, r.length ? r.map((x) => `${x.id}  ${x.show ? "shown" : "hidden"}${x.csvTag ? "  csv tag" : ""}  ${x.name}: ${x.cards.length} card(s) from ${[x.filter, ...x.refs].filter(Boolean).join(" + ")}`).join("\n") : "no showcase sections");
+          return 0;
+        }
+        if (rest[0] === "set" && rest[1]) {
+          const list = (k: string) => (flag(k) == null ? undefined : flag(k)!.split(",").map((x) => x.trim()).filter(Boolean));
+          const on = (yes: string, no: string) => (args.bool.has(yes) ? true : args.bool.has(no) ? false : undefined);
+          const pos = flag("position");
+          const r = w.setShowcase({ id: rest[1], name: flag("name"), filter: flag("filter"), refs: list("refs"), show: on("show", "hide"), csvTag: on("csv-tag", "no-csv-tag"),
+            position: pos == null ? undefined : Number(pos) });
+          await save(w.project);
+          out(r, `saved ${r.id}: ${r.cards.length} card(s)${r.show ? "" : " (hidden)"}`);
+          return 0;
+        }
+        if (rest[0] === "rm" && rest[1]) { w.removeShowcase(rest[1]); await save(w.project); out({ removed: rest[1] }, `removed ${rest[1]}`); return 0; }
+        throw new UsageError('use: showcase, showcase set <id> --filter "<filter>" | --refs <ids> …, or showcase rm <id>');
+      }
       case "archetypes": {
         const r = (await load()).archetypes();
         out(r, r.map((a) => [`${a.id}  ${a.colors}  ${a.name || "(no name)"}`, a.mechanics.length ? `mechanics: ${a.mechanics.join(", ")}` : "",
@@ -244,8 +273,9 @@ export async function run(argv: string[], io: Io): Promise<number> {
       }
       case "about": {
         const w = await load();
+        const pick = args.bool.has("no-showcase") ? false : flag("showcase") != null ? flag("showcase")!.split(",").map((x) => x.trim()).filter(Boolean) : true;
         io.write(await w.about({ numbers: args.bool.has("numbers"), star: args.bool.has("star"), gold: args.bool.has("gold"), footer: !args.bool.has("no-footer"),
-          cubeId: flag("cube-id") || w.project.cubeId }));
+          cubeId: flag("cube-id") || w.project.cubeId, showcase: pick }));
         return 0;
       }
       case "export": {

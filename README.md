@@ -59,7 +59,12 @@ drawn on the fly from the archetype names in the link with nothing stored; or do
 that gives an https address and paste the address: CubeCobra shows no other kind of image), each archetype's name and description, its gold and
 hybrid cards as CubeCobra card images (`[[!Name|id]]`, nothing to upload), optionally each mechanic's current count
 with links to CubeCobra and Scryfall (searched in the sets your "every card" set rule allows), and a "Made with
-cubewarden" link, each part a checkbox (`cubewarden about --star --gold --no-footer` on the command line). It ends with one hidden line (`[cubewarden-v1]: cw:…`, a markdown link definition CubeCobra never displays) that holds
+cubewarden" link, each part a checkbox (`cubewarden about --star --gold --no-footer` on the command line).
+A showcase section shows a kind of card from the cube as a row of card images, such as the sweepers or the combat
+tricks: give it a name and a filter read over the whole cube (`otag:sweeper`), or pick mechanics and rules you already
+have (each read in its own colour or archetype, merged), or both. It has no target and is never checked. In the About
+panel, "+ Add section" creates one; each can be shown or hidden, moved, and optionally tag its cards with its name in
+the CSV (`cubewarden showcase set sweepers --name Sweepers --filter "otag:sweeper"`). It ends with one hidden line (`[cubewarden-v1]: cw:…`, a markdown link definition CubeCobra never displays) that holds
 your rules, so importing the cube again restores them.
 
 ### Printings
@@ -77,11 +82,11 @@ what the rules count. CubeCobra gets the new printings with "Replace with CSV" (
 
 Every operation is available in three places, with the same names and results:
 
-- **Command line**: `cubewarden check | explain | search | try | apply | printing | printings | rules | rule set | archetypes | archetype set | changes | about | export`,
+- **Command line**: `cubewarden check | explain | search | try | apply | printing | printings | rules | rule set | archetypes | archetype set | showcase | changes | about | export`,
   with `--json` and exit codes (0 ok, 1 primary rules not met, 2 bad input).
 - **In the page**: `window.cubewarden` (`check()`, `explain(id)`, `search(filter)`, `tryChanges({add, remove})`,
   `applyChanges(…)`, `setPrinting(…)`, `useAllowedPrintings()`, `rules()`, `setRule(…)`, `archetypes()`,
-  `setArchetype(…)`, `removeArchetype(id)`), for agents that drive a browser.
+  `setArchetype(…)`, `removeArchetype(id)`, `showcase()`, `setShowcase(…)`), for agents that drive a browser.
 - **WebMCP**: where the browser supports it, the page registers the same operations as tools (`cubewarden_check`…).
 
 [`web/llms.txt`](web/llms.txt) is the agent-facing summary; [`skills/cubewarden/SKILL.md`](skills/cubewarden/SKILL.md)

@@ -6,7 +6,8 @@
  *     as WebMCP tools when the browser supports WebMCP.
  */
 import type { Card, Config, Filter, Scope } from "./model.ts";
-import { aboutMarkdown, cardImageRow, FOOTER, goldCards, goldLines, REPO_URL, SITE_URL, starImageLine } from "./about.ts";
+import { aboutMarkdown, cardImageRow, FOOTER, goldCards, goldLines, REPO_URL, SITE_URL, showcaseLines, starImageLine } from "./about.ts";
+import { removeShowcaseEntry, setShowcaseEntry, showcaseCards, showcaseLine, type ShowcaseInput } from "./showcase.ts";
 import { colorSet } from "./colors.ts";
 import { bucketLabel, formatConstraint, gap, inConstraint, statusOf } from "./constraint.ts";
 import { cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, readCubeCobra } from "./cubecobra.ts";
@@ -104,6 +105,7 @@ W.CubeEngine = {
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
   learnPrinting, scryfallPrinting,
   descriptionHolder, startDescriptionEdit, editsScope, saveDescriptionEdit,
+  showcaseLines, showcaseCards, showcaseLine, setShowcaseEntry, removeShowcaseEntry,
 };
 
 /** Hosted page: assemble the card data before the page's own scripts run. */
@@ -185,6 +187,9 @@ function pick(ws: ReturnType<typeof createWorkspace>, before: (label: string) =>
     setSettings: (s: Parameters<typeof ws.setSettings>[0]) => undoable("cube settings", () => ws.setSettings(s)),
     csv: (o: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" } = {}) => ws.csv({ tags: csvTags ? csvTags() : true, status: csvStatus ? csvStatus() : "", ...o }),
     starUrl: (o?: { format?: "svg"; theme?: "light" | "dark" }) => ws.starUrl(o),
+    showcase: () => ws.showcase(),
+    setShowcase: (x: ShowcaseInput) => undoable(`showcase ${x.id}`, () => ws.setShowcase(x)),
+    removeShowcase: (id: string) => undoable(`remove showcase ${id}`, () => ws.removeShowcase(id)),
     about: (parts?: AboutParts) => ws.about({ ...(aboutParts?.() ?? {}), ...parts }),
     aboutSettings: () => ws.aboutSettings(),
     setAboutSettings: (a: Parameters<typeof ws.setAboutSettings>[0]) => undoable("About for CubeCobra", () => ws.setAboutSettings(a)),
@@ -235,7 +240,8 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   changes()                       adds/removes against the imported list, with a changelist
   csv({tags, maybeboard, status}) the whole list as a CSV for CubeCobra's "Replace with CSV", the same text as the
                                   page's Download CSV: the cube, then the maybeboard (maybeboard column true; false
-                                  leaves it out), tags = one per mechanic a card matches (default: the page's checkbox),
+                                  leaves it out), tags = one per mechanic a card matches, plus the name of each showcase
+                                  section marked csvTag (default: the page's checkbox),
                                   status = "" (CubeCobra's default, Not Owned) or Not Owned, Ordered, Owned, Premium
                                   Owned, Proxied, Borrowed (default: the page's select). CubeCobra applies tags and
                                   status only to the cards it adds; cards it keeps keep theirs
@@ -250,12 +256,24 @@ const AGENT_HELP = `window.cubewarden: the cube on this page, for agents. Same o
   settings() / setSettings({xValue})   cube-wide settings; xValue = "X counts as": what each {X} in a mana cost
                                   counts in mana value (mv, spellmv, curves, avg, sorting), a whole number, 0 = the
                                   official rule (e.g. setSettings({xValue: 2}): {X}{G}{G} is 4)
-  about({cube, star, gold, footer, colors, archetypes, mechanics, numbers, rules, saveRules})   (a Promise) the About
+  showcase()                       the About's showcase sections, in order: {id, name, filter (text, "" = none),
+                                  refs (mechanic or rule ids), show, csvTag, cards (ids of its cube cards)}
+  setShowcase({id, name, filter, refs, show, csvTag, position})   create or change one (only the fields given): a
+                                  section of the About with cube cards as CubeCobra card images, such as the sweepers
+                                  or the combat tricks. Its cards: the cube cards filter matches (read over the whole
+                                  cube, e.g. "otag:sweeper"; no member: or c=scope) and the cards of the mechanics or
+                                  rules named in refs, each read in its own scope (e.g. refs: ["w-sweeper",
+                                  "b-sweeper"]), merged. No target: never checked. show: false keeps it out of the
+                                  About; csvTag: true also tags its cards in the CSV with its plain name; position:
+                                  its place in the list (0 = first)
+  removeShowcase(id)
+  about({cube, star, gold, footer, colors, archetypes, mechanics, numbers, rules, saveRules, showcase})   (a Promise) the About
                                   text to paste into the cube on CubeCobra, from the page's checkboxes unless given:
                                   cube: the intro first, star: the archetype star image (left out while it has no address), gold: each
                                   archetype's gold and hybrid cards as CubeCobra card images ([[!Name|id]] in <<…>>),
                                   numbers: each mechanic's count with links to CubeCobra and to Scryfall (searched in
-                                  the sets the cube's "every card" set rule allows), footer: last line "Made with cubewarden" (default true), saveRules: the hidden line
+                                  the sets the cube's "every card" set rule allows), showcase: the showcase sections
+                                  (true: those shown, false: none, or a list of ids), footer: last line "Made with cubewarden" (default true), saveRules: the hidden line
   aboutSettings() / setAboutSettings({intro, starImage, starLink})   the About's intro (the cube's description,
                                   plain markdown), the https address of an uploaded star image ("" removes it), and
                                   starLink: true to show the cubewarden star link instead (no upload)
@@ -300,12 +318,17 @@ function registerWebMcp(api: ReturnType<typeof pick> & { syntax: () => string })
     { name: "cubewarden_use_allowed_printings", description: "Switch cards to a printing in the allowed sets (the set their win rate comes from, else the newest allowed set): the named cards, or every card shown outside them", inputSchema: { type: "object", properties: { cards: names } }, run: (a: { cards?: string[] }) => api.useAllowedPrintings(a.cards) },
     { name: "cubewarden_settings", description: "Cube-wide settings: xValue (\"X counts as\") = what each {X} in a mana cost counts in mana value, 0 = the official rule", inputSchema: { type: "object", properties: {} }, run: () => api.settings() },
     { name: "cubewarden_set_settings", description: "Change cube-wide settings: xValue (\"X counts as\"), a whole number from 0, is what each {X} in a mana cost counts in mana value (mv, spellmv, curves, avg, sorting)", inputSchema: { type: "object", properties: { xValue: { type: "integer", minimum: 0 } } }, run: (a: { xValue?: number }) => api.setSettings(a) },
-    { name: "cubewarden_about", description: "The About text to paste into the cube on CubeCobra (markdown). Parts default to the page's checkboxes: cube (the intro), star (archetype star image, left out while it has no address), colors, archetypes, mechanics, gold (each archetype's gold and hybrid cards as card images), numbers (each mechanic's count, with Scryfall links searched in the sets the cube's \"every card\" set rule allows), rules, footer (\"Made with cubewarden\" link), saveRules (hidden rules line)", inputSchema: { type: "object", properties: Object.fromEntries(["cube", "star", "colors", "archetypes", "mechanics", "gold", "numbers", "rules", "footer", "saveRules"].map((k) => [k, { type: "boolean" }])) },
+    { name: "cubewarden_about", description: "The About text to paste into the cube on CubeCobra (markdown). Parts default to the page's checkboxes: cube (the intro), star (archetype star image, left out while it has no address), colors, archetypes, mechanics, gold (each archetype's gold and hybrid cards as card images), numbers (each mechanic's count, with Scryfall links searched in the sets the cube's \"every card\" set rule allows), rules, footer (\"Made with cubewarden\" link), saveRules (hidden rules line), showcase (the showcase sections: true = those shown, false = none, or a list of entry ids)", inputSchema: { type: "object", properties: { ...Object.fromEntries(["cube", "star", "colors", "archetypes", "mechanics", "gold", "numbers", "rules", "footer", "saveRules"].map((k) => [k, { type: "boolean" }])), showcase: { anyOf: [{ type: "boolean" }, { type: "array", items: { type: "string" } }] } } },
       run: (a: AboutParts) => api.about(a) },
+    { name: "cubewarden_showcase", description: "The About's showcase sections in order: id, name, filter, refs, show, csvTag and the ids of their cube cards", inputSchema: { type: "object", properties: {} }, run: () => api.showcase() },
+    { name: "cubewarden_set_showcase", description: "Create or change a showcase section of the About (only the fields given): cube cards shown as CubeCobra card images, such as the sweepers or the combat tricks. Cards: the cube cards filter matches (whole cube, e.g. \"otag:sweeper\"; no member: or c=scope) plus those of the mechanics or rules named in refs (ids, each read in its own scope), merged. No target, never checked. show: false keeps it out of the About; csvTag: true also tags its cards in the CSV with its name; position: its place in the list (0 = first). A new id needs a filter or refs",
+      inputSchema: { type: "object", properties: { id: str, name: str, filter: str, refs: names, show: { type: "boolean" }, csvTag: { type: "boolean" }, position: { type: "integer" } }, required: ["id"] },
+      run: (a: ShowcaseInput) => api.setShowcase(a) },
+    { name: "cubewarden_remove_showcase", description: "Remove a showcase section of the About", inputSchema: { type: "object", properties: { id: str }, required: ["id"] }, run: (a: { id: string }) => api.removeShowcase(a.id) },
     { name: "cubewarden_about_settings", description: "The About's intro (the cube's description, first in the About) and the https address of the archetype star image", inputSchema: { type: "object", properties: {} }, run: () => api.aboutSettings() },
     { name: "cubewarden_set_about_settings", description: "Change the About's intro (markdown, \"\" to clear), the star image address (an http(s) URL where the downloaded star PNG is hosted, \"\" to remove), or starLink (true: show the cubewarden star link instead, no upload)", inputSchema: { type: "object", properties: { intro: str, starImage: str, starLink: { type: "boolean" } } },
       run: (a: { intro?: string; starImage?: string; starLink?: boolean }) => api.setAboutSettings(a) },
-    { name: "cubewarden_csv", description: "The whole list as a CSV for CubeCobra's \"Replace with CSV\", the same text as the page's Download CSV: the cube, then the maybeboard (maybeboard column true; maybeboard: false leaves it out), tags: one per mechanic a card matches (default: the page's checkbox), status: the status column, \"\" for CubeCobra's default (Not Owned) or one of CubeCobra's statuses (default: the page's select). CubeCobra applies tags and status only to the cards it adds", inputSchema: { type: "object", properties: { tags: { type: "boolean" }, maybeboard: { type: "boolean" }, status: { type: "string", enum: ["", ...CARD_STATUSES] } } },
+    { name: "cubewarden_csv", description: "The whole list as a CSV for CubeCobra's \"Replace with CSV\", the same text as the page's Download CSV: the cube, then the maybeboard (maybeboard column true; maybeboard: false leaves it out), tags: one per mechanic a card matches plus the name of each showcase section marked csvTag (default: the page's checkbox), status: the status column, \"\" for CubeCobra's default (Not Owned) or one of CubeCobra's statuses (default: the page's select). CubeCobra applies tags and status only to the cards it adds", inputSchema: { type: "object", properties: { tags: { type: "boolean" }, maybeboard: { type: "boolean" }, status: { type: "string", enum: ["", ...CARD_STATUSES] } } },
       run: (a: { tags?: boolean; maybeboard?: boolean; status?: CardStatus | "" }) => api.csv(a) },
     { name: "cubewarden_star_url", description: "The cubewarden star link of this cube: an https SVG image of the archetype star drawn from the names in its query string (nothing stored), to use as the About's star image", inputSchema: { type: "object", properties: { theme: { type: "string", enum: ["light", "dark"] } } },
       run: (a: { theme?: "light" | "dark" }) => api.starUrl(a) },

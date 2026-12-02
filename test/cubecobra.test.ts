@@ -171,6 +171,23 @@ describe("the star and the gold cards in the About", () => {
   });
 });
 
+describe("showcase sections in the About", () => {
+  // A whole-cube filter (instants: W3, U2) and a rule of the White scope (creatures: W1, W2), each its own section.
+  const cfg: Config = { ...CFG, rules: [...CFG.rules, rule("w-cre", { kind: "color", color: "W" }, "count(t:creature) >= 1")],
+    showcase: [{ id: "spells", name: "Instants", filter: parseFilter("t:instant") }, { id: "wc", name: "White creatures", refs: ["w-cre"], hidden: true }] };
+  const report = evaluate(cfg, ALL, BY_ID);
+  it("writes each shown entry as a heading and a row of card images, after the archetypes; nothing without the cube's cards", async () => {
+    const md = await aboutMarkdown(cfg, report, { cards: { ids: ALL, cardsById: BY_ID }, saveRules: false });
+    expect(md).toContain("- Flyers\n\n## Instants\n\n<<[[!W3]][[!U2]]>>\n\nMade with");
+    expect(md).not.toContain("White creatures");
+    expect(await aboutMarkdown(cfg, report, { cards: { ids: ALL, cardsById: BY_ID }, saveRules: false, showcase: ["wc"] })).toContain("## White creatures\n\n<<[[!W1]][[!W2]]>>");
+    expect(await aboutMarkdown(cfg, report, { saveRules: false })).not.toContain("## Instants");
+  });
+  it("keeps the entries in the saved rules", async () => {
+    expect((await decodeRules(await encodeRules(cfg)))?.showcase).toEqual(cfg.showcase);
+  });
+});
+
 describe("changes back to CubeCobra", () => {
   it("lists what goes in and out", () => {
     const d = diff(["W1", "W2", "U1"], ["W1", "U1", "G1"]);

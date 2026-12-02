@@ -39,7 +39,10 @@ Every rule is the person's: never add one they did not ask for.
 
 - Nothing is written to CubeCobra. To publish, give the person `cubewarden changes` (a changelist) or
   `cubewarden export csv [--status <CubeCobra status>]` (status empty by default: CubeCobra's own "Not Owned"), and `cubewarden about [--star] [--gold] [--no-footer]` (About text: intro, star image,
-  archetypes with their gold cards as card images, a cubewarden link, and a last line that stores the rules).
+  archetypes with their gold cards as card images, the showcase sections, a cubewarden link, and a last line that
+  stores the rules). A showcase section (`cubewarden showcase set <id> --name "Sweepers" --filter "otag:sweeper"` or
+  `--refs w-sweeper,b-sweeper`) shows a kind of cube card as card images in the About; it has no target and is never
+  checked.
 - Win rates are a choice of the designer, not a quality score: do not suggest cuts by win rate unless a rule says so.
 - `wr` is the WR Δ in points above (+) or below (−) the average common or uncommon of the card's set
   (`avg(wr, member:any) in 1..3.5`, `wr>=1.5`); `wrraw` is the raw GIH WR in percent. Never write `wr` in percent.
