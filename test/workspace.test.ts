@@ -449,8 +449,8 @@ void CARDS;
 describe("About text for CubeCobra", () => {
   it("keeps the intro (the cube's description) and the star image address in the project", () => {
     const w = ws();
-    expect(w.aboutSettings()).toEqual({ intro: "", starImage: "", starLink: false });
-    expect(w.setAboutSettings({ intro: "  A cube for four.  ", starImage: "https://i.imgur.com/star.png" })).toEqual({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png", starLink: false });
+    expect(w.aboutSettings()).toEqual({ intro: "", starImage: "", starLink: false, cubeId: "" });
+    expect(w.setAboutSettings({ intro: "  A cube for four.  ", starImage: "https://i.imgur.com/star.png" })).toEqual({ intro: "A cube for four.", starImage: "https://i.imgur.com/star.png", starLink: false, cubeId: "" });
     expect(w.project.config.cube).toMatchObject({ description: "A cube for four.", starImage: "https://i.imgur.com/star.png" });
     w.setAboutSettings({ starImage: "" });
     expect(w.project.config.cube.starImage).toBeUndefined();
@@ -467,6 +467,20 @@ describe("About text for CubeCobra", () => {
     expect(w.project.config.cube.starLink).toBeUndefined();
     expect(await w.about({ star: true, saveRules: false })).not.toContain("star.svg");
     expect(() => w.starUrl({ format: "png" as never })).toThrow(/svg/);
+  });
+  it("keeps the CubeCobra cube id (an id or a cube link) and links each mechanic to its CSV tag on CubeCobra", async () => {
+    const w = ws();
+    expect(w.aboutSettings().cubeId).toBe("");
+    expect(w.setAboutSettings({ cubeId: "https://cubecobra.com/cube/list/22d9659d-10b1?view=table" }).cubeId).toBe("22d9659d-10b1");
+    expect(w.project.config.cube.cubeCobraId).toBe("22d9659d-10b1");
+    const line = (await w.about({ numbers: true, saveRules: false })).split("\n").find((l) => l.startsWith("- Flyers"))!;
+    expect(line).toContain("[see on CubeCobra](https://cubecobra.com/cube/list/22d9659d-10b1?f=tag%3A%22WU%20Flyers%22)");
+    expect(w.csv().split("\n").find((l) => l.startsWith('"W2"'))).toContain('"WU Flyers"');
+    expect(() => w.setAboutSettings({ cubeId: "not a cube" })).toThrow(/CubeCobra/);
+    w.setAboutSettings({ cubeId: "" });
+    expect(w.project.config.cube.cubeCobraId).toBeUndefined();
+    w.project.cubeId = "imported"; // a project imported on the command line
+    expect(w.aboutSettings().cubeId).toBe("imported");
   });
   it("takes only an http(s) address for the star image, the only kind CubeCobra shows", () => {
     for (const bad of ["data:image/png;base64,AAAA", "star.png", "javascript:alert(1)"]) expect(() => ws().setAboutSettings({ starImage: bad })).toThrow(/http/);
@@ -540,10 +554,15 @@ describe("About showcase: sections of cube cards, no rule behind them", () => {
     const lines = (await w.about({ numbers: true, saveRules: false })).split("\n");
     const tricks = lines[lines.indexOf("## Combat tricks") + 2];
     expect(tricks).toMatch(/^1 card · \[see on CubeCobra\]\(https:\/\/cubecobra\.com\/cube\/list\/mycube\?f=tag%3A%22Combat%20tricks%22\) · \[Scryfall\]/);
-    expect(sq(tricks)).toBe("t:instant (s:fdn or s:trk)");
+    expect(sq(tricks)).toBe('!"W3" s:trk'); // exactly its cube cards
     const picks = lines[lines.indexOf("## Picks") + 2];
     expect(picks).toMatch(/^2 cards · \[Scryfall\]/);
-    expect(sq(picks)).toBe("((kw:flying c<=wu -c:c -t:land) or (t:creature c=w -t:land)) (s:fdn or s:trk)");
+    expect(sq(picks)).toBe('(!"W1" s:fdn) or (!"W2" s:fdn)');
+    // candidates: the filters over the allowed sets, only on request
+    const cand = (await w.about({ numbers: true, candidates: true, saveRules: false })).split("\n");
+    const cq = (line: string) => new URL(line.match(/\[candidates on Scryfall\]\(([^)]+)\)/)![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q");
+    expect(cq(cand[cand.indexOf("## Combat tricks") + 2])).toBe("t:instant (s:fdn or s:trk)");
+    expect(cq(cand[cand.indexOf("## Picks") + 2])).toBe("((kw:flying c<=wu -c:c -t:land) or (t:creature c=w -t:land)) (s:fdn or s:trk)");
   });
   it("shows or hides each entry, and about() can choose the entries itself", async () => {
     const w = withShowcase();

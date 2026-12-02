@@ -13,7 +13,7 @@ import { formatConstraint } from "./constraint.ts";
 import { encodeRules, cubeCobraListUrl } from "./cubecobra.ts";
 import { pct, points } from "./fields.ts";
 import { allowedSets } from "./printing.ts";
-import { toScryfall, type ScryfallScope } from "./scryfall.ts";
+import { scryfallCards, toScryfall, type ScryfallScope } from "./scryfall.ts";
 import { showcaseCards, showcaseScryfall, shownShowcase } from "./showcase.ts";
 
 import { REPO_URL, SITE_URL } from "./site.ts";
@@ -28,15 +28,18 @@ export interface AboutOptions {
   archetypes?: boolean;
   /** List each archetype's primary mechanics (when numbers are off). */
   mechanics?: boolean;
-  /** Current count of each mechanic, with links. */
+  /** Current count of each mechanic, with links: CubeCobra (the cube list filtered by the tag the CSV gives the
+   *  cards, with cubeId) and Scryfall (exactly the cube cards counted, by name; needs cards). */
   numbers?: boolean;
+  /** With numbers, also a "candidates on Scryfall" link: the filter searched in the allowed sets (default false). */
+  candidates?: boolean;
   /** Rules that have a description, as "Design rules". */
   rules?: boolean;
   /** End with the hidden line that stores the rules (default true). */
   saveRules?: boolean;
   /** CubeCobra cube id, for "see on CubeCobra" links. */
   cubeId?: string | null;
-  /** Sets added to the Scryfall links; by default the sets the cube's "every card" set rule allows (none without one). */
+  /** Sets of the candidates links; by default the sets the cube's "every card" set rule allows (none without one). */
   sets?: string[];
   /** The archetype star as an image: the cubewarden star link when config.cube.starLink, else config.cube.starImage;
    *  left out while there is no http(s) address. */
@@ -84,10 +87,11 @@ export function goldLines(colors: string, ids: string[], cardsById: Record<strin
 
 /**
  * The showcase sections: for each entry with cube cards, "## Name", with numbers a line with the count and links
- * (CubeCobra when its cards carry the tag in the CSV, Scryfall in the allowed sets), then its cards as one row of
+ * (CubeCobra when its cards carry the tag in the CSV, Scryfall: exactly these cards; with candidates the filters in
+ * the allowed sets too), then its cards as one row of
  * card images. Entries without cube cards are left out.
  */
-export function showcaseLines(config: Config, o: Pick<AboutOptions, "showcase" | "numbers" | "cubeId" | "sets" | "cards">): string[] {
+export function showcaseLines(config: Config, o: Pick<AboutOptions, "showcase" | "numbers" | "candidates" | "cubeId" | "sets" | "cards">): string[] {
   if (!o.cards) return [];
   const out: string[] = [];
   for (const e of shownShowcase(config, o.showcase ?? true)) {
@@ -97,8 +101,9 @@ export function showcaseLines(config: Config, o: Pick<AboutOptions, "showcase" |
     if (o.numbers) {
       const links: string[] = [];
       if (o.cubeId && e.csvTag) links.push(`[see on CubeCobra](${mdUrl(cubeCobraListUrl(o.cubeId, `tag:"${e.name}"`))})`);
-      const sq = showcaseScryfall(e, config, o.sets);
-      if (sq) links.push(`[Scryfall](${mdUrl(sq.url)})`);
+      links.push(`[Scryfall](${mdUrl(scryfallCards(cards)!.url)})`);
+      const cand = o.candidates ? showcaseScryfall(e, config, o.sets) : null;
+      if (cand) links.push(`[candidates on Scryfall](${mdUrl(cand.url)})`);
       out.push(`${cards.length} card${cards.length === 1 ? "" : "s"}${links.length ? " · " + links.join(" · ") : ""}`, "");
     }
     out.push(cardImageRow(cards), "");
@@ -123,9 +128,14 @@ function mechanicLines(mechs: Mechanic[], results: Result[], prefix: string, sco
     const x = results.find((y) => y.id === m.id);
     if (!x) return `- ${m.name}`;
     const links: string[] = [];
+    // The tag the CSV gives the cards (mechanicTags): "<colours> <name>".
     if (o.cubeId) links.push(`[see on CubeCobra](${mdUrl(cubeCobraListUrl(o.cubeId, `tag:"${prefix} ${m.name}"`))})`);
-    const sq = toScryfall(m.filter, { scope, sets: o.sets, mechanics: mechs });
-    if (sq.query) links.push(`[Scryfall](${mdUrl(sq.url)})`);
+    const exact = o.cards ? scryfallCards(x.cards.map((id) => o.cards!.cardsById[id]).filter((c): c is Card => !!c)) : null;
+    if (exact) links.push(`[Scryfall](${mdUrl(exact.url)})`);
+    if (o.candidates) {
+      const sq = toScryfall(m.filter, { scope, sets: o.sets, mechanics: mechs });
+      if (sq.query) links.push(`[candidates on Scryfall](${mdUrl(sq.url)})`);
+    }
     const target = x.constraint ? ` (target ${formatConstraint(x.constraint)})` : "";
     return `- ${m.name}: ${valueText(x, report)}${target}${links.length ? " · " + links.join(" · ") : ""}`;
   });

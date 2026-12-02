@@ -82,3 +82,18 @@ export function toScryfall(
   const query = parts.filter(Boolean).join(" ");
   return { query, skipped, url: "https://scryfall.com/search?" + new URLSearchParams({ q: query, unique: "cards", as: "grid", order: "cmc" }) };
 }
+
+/**
+ * A Scryfall search for exactly these cards, as a count in the About means them: each by its exact name (the front
+ * face of a two-part card, "A // B" → "A"), in the set of the printing shown when it is known. Null without cards.
+ * Scryfall takes long queries: a list of 40 cards stays one link.
+ */
+export function scryfallCards(cards: { name: string; set?: string | null }[]): { query: string; url: string } | null {
+  if (!cards.length) return null;
+  const parts = cards.map((c) => {
+    const name = `!"${c.name.split(" // ")[0].replace(/"/g, "").trim()}"`;
+    return c.set ? { text: `${name} s:${c.set.toLowerCase()}`, group: true } : { text: name, group: false };
+  });
+  const query = parts.length === 1 ? parts[0].text : parts.map((p) => (p.group ? `(${p.text})` : p.text)).join(" or ");
+  return { query, url: "https://scryfall.com/search?" + new URLSearchParams({ q: query, unique: "cards", as: "grid", order: "cmc" }) };
+}

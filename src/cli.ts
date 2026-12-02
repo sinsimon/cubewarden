@@ -57,11 +57,13 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
   showcase rm <id>
   changes                       adds and removes against the imported list
   maybeboard [--add <card>] [--remove <card>]  cards kept aside (CubeCobra's maybeboard); lists them without flags
-  about [--numbers] [--star] [--gold] [--no-footer] [--cube-id <id>] [--showcase <id>,<id> | --no-showcase]
+  about [--numbers [--candidates]] [--star] [--gold] [--no-footer] [--cube-id <id>] [--showcase <id>,<id> | --no-showcase]
                                 About text for CubeCobra: intro (the cube's description), --star the archetype
                                 star image (config.cube.starImage, an https address), archetypes, --gold each
                                 archetype's gold and hybrid cards as card images, --numbers each mechanic's count
-                                with links to Scryfall (in the sets the cube's "every card" set rule allows), the
+                                with links to the cube on CubeCobra (by the CSV's tag, with the cube id) and to
+                                exactly the counted cards on Scryfall (--candidates adds the filter searched in the
+                                sets the cube's "every card" set rule allows), the
                                 showcase sections not hidden (--showcase: these ones, --no-showcase: none), "Made
                                 with cubewarden" (unless --no-footer), then the hidden rules line
   export csv [--status <status>]  the whole list as a CSV for CubeCobra's Replace with CSV, with mechanic tags; status
@@ -77,7 +79,7 @@ Usage: cubewarden <command> [options]   (--project cubewarden.json --cards cards
 
 interface Args { _: string[]; flags: Record<string, string[]>; bool: Set<string> }
 const BOOL = new Set(["json", "numbers", "star", "gold", "no-footer", "all-cards", "help", "force", "refresh", "to-maybeboard", "maybeboard", "reverse",
-  "show", "hide", "csv-tag", "no-csv-tag", "no-showcase"]);
+  "show", "hide", "csv-tag", "no-csv-tag", "no-showcase", "candidates"]);
 function parseArgs(argv: string[]): Args {
   const a: Args = { _: [], flags: {}, bool: new Set() };
   for (let i = 0; i < argv.length; i++) {
@@ -275,7 +277,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         const w = await load();
         const pick = args.bool.has("no-showcase") ? false : flag("showcase") != null ? flag("showcase")!.split(",").map((x) => x.trim()).filter(Boolean) : true;
         io.write(await w.about({ numbers: args.bool.has("numbers"), star: args.bool.has("star"), gold: args.bool.has("gold"), footer: !args.bool.has("no-footer"),
-          cubeId: flag("cube-id") || w.project.cubeId, showcase: pick }));
+          cubeId: flag("cube-id") || undefined, candidates: args.bool.has("candidates"), showcase: pick }));
         return 0;
       }
       case "export": {

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  aboutMarkdown, cardImageRow, changelist, cubeCobraListUrl, decodeRules, diff, encodeRules, evaluate, exportCsv, goldCards, parseFilter, readCubeCobra,
+  aboutMarkdown, cardImageRow, changelist, mechanicTags, cubeCobraListUrl, decodeRules, diff, encodeRules, evaluate, exportCsv, goldCards, parseFilter, readCubeCobra,
   type Card, type Config,
 } from "../src/index.ts";
 import { ALL, BY_ID, card, config, rule } from "./fixtures/cards.ts";
@@ -88,23 +88,29 @@ describe("About text for CubeCobra", () => {
     expect(md).toContain("### Azorius Flyers {W}{U}\n\nFly over.\n\n- Flyers\n");
     expect(md).not.toContain("- Removal");
   });
-  it("can list current numbers with links to the cube on CubeCobra and to Scryfall", async () => {
-    const md = await aboutMarkdown(CFG, report, { numbers: true, cubeId: "sample" });
+  const cards = { ids: ALL, cardsById: BY_ID };
+  const linkQs = (md: string, label: string) => md.split("\n").filter((l) => l.includes(`[${label}](`))
+    .map((l) => new URL(l.match(new RegExp(`\\[${label}\\]\\(([^)]+)\\)`))![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q")!);
+  it("can list current numbers with links to the cube on CubeCobra (by the CSV's tag) and to the counted cards on Scryfall", async () => {
+    const md = await aboutMarkdown(CFG, report, { numbers: true, cubeId: "sample", cards });
     const line = md.split("\n").find((l) => l.startsWith("- Flyers"))!;
     expect(line).toMatch(/^- Flyers: 36 cards at 360 \(target ≥ 1\)/);
     expect(line).toContain(`[see on CubeCobra](https://cubecobra.com/cube/list/sample?f=tag%3A%22WU%20Flyers%22)`);
-    expect(line).toContain("[Scryfall](https://scryfall.com/search?q=");
+    expect(mechanicTags(CFG, report).W2).toContain("WU Flyers"); // the tag the CSV gives the card
+    expect(linkQs(line, "Scryfall")).toEqual(['!"W2" s:fdn']); // exactly the one card counted, in its printing's set
+    expect(line).not.toContain("candidates on Scryfall");
   });
-  it("limits the Scryfall links to the sets of the cube's \"every card\" set rule, unless sets are given", async () => {
-    const qs = (md: string) => md.split("\n").filter((l) => l.includes("[Scryfall]("))
-      .map((l) => new URL(l.match(/\[Scryfall\]\(([^)]+)\)/)![1].replace(/%28/g, "(").replace(/%29/g, ")")).searchParams.get("q")!);
+  it("opens exactly the counted cards on Scryfall, whatever the sets; the candidates link searches the filter in the allowed sets", async () => {
     const withSets: Config = { ...CFG, rules: [...CFG.rules, rule("cube-sets", { kind: "cube" }, "every(s:fdn,tmt)")] };
-    const limited = qs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false }));
-    expect(limited.length).toBeGreaterThan(0);
-    for (const q of limited) expect(q).toMatch(/ \(s:fdn or s:tmt\)$/);
-    const given = qs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, sets: ["dft"] }));
+    const md = await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, cards });
+    expect(linkQs(md, "Scryfall")).toEqual(['!"W2" s:fdn', '!"W3" s:trk']); // Flyers: W2; Removal: W3
+    expect(md).not.toContain("candidates on Scryfall");
+    const cand = linkQs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, cards, candidates: true }), "candidates on Scryfall");
+    expect(cand.length).toBe(2);
+    for (const q of cand) expect(q).toMatch(/ \(s:fdn or s:tmt\)$/);
+    const given = linkQs(await aboutMarkdown(withSets, evaluate(withSets, ALL, BY_ID), { numbers: true, saveRules: false, cards, candidates: true, sets: ["dft"] }), "candidates on Scryfall");
     for (const q of given) expect(q).toMatch(/ \(s:dft\)$/);
-    for (const q of qs(await aboutMarkdown(CFG, report, { numbers: true, saveRules: false }))) expect(q).not.toMatch(/\bs:/);
+    expect(linkQs(await aboutMarkdown(CFG, report, { numbers: true, saveRules: false }), "Scryfall")).toEqual([]); // no cards given: no list to link
   });
   it("ends with a link to cubewarden, then the hidden rules line after a blank line", async () => {
     const lines = (await aboutMarkdown(CFG, report)).trimEnd().split("\n");

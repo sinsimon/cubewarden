@@ -3483,8 +3483,8 @@ function ovSharedRow(r, kind) {
   return `<button class="ov-row" data-ovscope="${kind}">${stGlyph(st.main)}<span class="nm"><i class="pip shared-ic">∗</i><span>${SHARED_NAME[kind]}</span>${st.warn ? '<span class="warnmark">!</span>' : ""}</span><span class="r">${sr.rules.length} shared rule${sr.rules.length > 1 ? "s" : ""}</span>${why ? `<span class="why">${why}</span>` : ""}</button>`;
 }
 /* ================= About for CubeCobra ================= */
-const ABOUT_PARTS = [["cube", "Intro"], ["star", "Star image"], ["colors", "Colours"], ["archetypes", "Archetypes"], ["mechanics", "Archetype mechanics"], ["gold", "Gold cards"], ["numbers", "Include current numbers"], ["showcase", "Showcase"], ["rules", "Design rules"], ["footer", "Made with cubewarden"]];
-function aboutOpts() { U.about = Object.assign({ cube: true, star: true, colors: true, archetypes: true, mechanics: true, gold: true, numbers: false, showcase: true, rules: false, footer: true, saveMode: "hidden" }, U.about || {}); return U.about; }
+const ABOUT_PARTS = [["cube", "Intro"], ["star", "Star image"], ["colors", "Colours"], ["archetypes", "Archetypes"], ["mechanics", "Archetype mechanics"], ["gold", "Gold cards"], ["numbers", "Include current numbers"], ["candidates", "Candidates on Scryfall"], ["showcase", "Showcase"], ["rules", "Design rules"], ["footer", "Made with cubewarden"]];
+function aboutOpts() { U.about = Object.assign({ cube: true, star: true, colors: true, archetypes: true, mechanics: true, gold: true, numbers: false, candidates: false, showcase: true, rules: false, footer: true, saveMode: "hidden" }, U.about || {}); return U.about; }
 /** The About parts window.cubewarden.about() starts from: the checkboxes, and the hidden line as the save mode says. */
 function aboutParts() { const o = aboutOpts(); return Object.assign(Object.fromEntries(ABOUT_PARTS.map(([k]) => [k, !!o[k]])), { saveRules: o.saveMode !== "primer" }); }
 function manaSyms(colors) { return [...(colors || "")].map((c) => `{${c}}`).join(""); }
@@ -3506,8 +3506,10 @@ function mechanicLines(sc, prefix, mechs) {
     const scaled = isScaledCount(x, sc);
     const val = x.status === "error" ? "error" : `${fmtValue(x)}${x.constraint && x.constraint.unit === "percent" ? "" : " cards"}${scaled ? ` at ${S.config.cube.targetSize}` : ""}`;
     const links = [];
+    // CubeCobra: the tag the CSV gives these cards; Scryfall: exactly the cube cards counted (candidates: the filter in the allowed sets).
     if (id) links.push(`[see on CubeCobra](${mdUrl(E.cubeCobraListUrl(id, `tag:"${prefix} ${m.name}"`))})`);
-    const sq = scryFor(m.filter, sc); if (sq) links.push(`[Scryfall](${mdUrl(sq.url)})`);
+    const exact = E.scryfallCards(x.cards.map((cid) => byId[cid]).filter(Boolean)); if (exact) links.push(`[Scryfall](${mdUrl(exact.url)})`);
+    if (aboutOpts().candidates) { const sq = scryFor(m.filter, sc); if (sq && sq.query) links.push(`[candidates on Scryfall](${mdUrl(sq.url)})`); }
     return `- ${m.name}: ${val}${x.constraint ? ` (target ${fmtTarget(x)})` : ""}${links.length ? " · " + links.join(" · ") : ""}`;
   });
 }
@@ -3549,7 +3551,7 @@ function aboutMarkdown(forPreview) {
     }
   }
   // Showcase sections: cube cards as images (the same lines as window.cubewarden.about()).
-  out.push(...E.showcaseLines(cfg, { showcase: !!o.showcase, numbers: o.numbers, cubeId: cubeCobraId(), sets: setsAllowed() || undefined, cards: { ids: S.current, cardsById: byId } }));
+  out.push(...E.showcaseLines(cfg, { showcase: !!o.showcase, numbers: o.numbers, candidates: !!o.candidates, cubeId: cubeCobraId(), sets: setsAllowed() || undefined, cards: { ids: S.current, cardsById: byId } }));
   if (o.rules) {
     const rules = cfg.rules.filter((r) => (r.description || "").trim());
     if (rules.length) {
@@ -3698,7 +3700,7 @@ function renderAbout() {
   const checkVal = $("#checkTa") ? $("#checkTa").value : "", checkOpen = !!($(".check-block") && $(".check-block").open), checkOut = $("#checkOut") ? $("#checkOut").innerHTML : "";
   const o = aboutOpts(), text = aboutMarkdown(), url = S.config.cube.starImage || "", link = !!S.config.cube.starLink, has = hasStarAddress();
   box.innerHTML = `<div class="ov-card"><h3><span>About for CubeCobra</span><span class="muted" style="font-weight:400;font-size:12px">Paste it on CubeCobra: your cube's About, Edit Primer, first tab (the overview shows it too)</span></h3>
-    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${(k === "mechanics" || k === "gold") && !o.archetypes ? "disabled" : ""}>${l}${k === "star" && o.star ? `<span class="star-warn" title="Add the image address below: until then the star is left out of the About" ${has ? "hidden" : ""}>⚠ no image address</span>` : ""}</label>`).join("")}
+    <div class="about-bar">${ABOUT_PARTS.map(([k, l]) => `<label class="row help" style="gap:5px"><input type="checkbox" data-about="${k}" ${o[k] ? "checked" : ""} ${((k === "mechanics" || k === "gold") && !o.archetypes) || (k === "candidates" && !o.numbers) ? "disabled" : ""}>${l}${k === "star" && o.star ? `<span class="star-warn" title="Add the image address below: until then the star is left out of the About" ${has ? "hidden" : ""}>⚠ no image address</span>` : ""}</label>`).join("")}
       <span class="spacer"></span><button class="btn primary sm" data-about-act="copy">Copy About for CubeCobra</button></div>
     <div class="about-extra">
       ${o.cube ? `<div class="fld about-intro"><label for="aboutIntro">Intro, first in the About</label><textarea class="txt" id="aboutIntro" rows="3" placeholder="What the cube is, how it drafts, what to look for. Markdown." aria-label="Intro">${esc(S.config.cube.description || "")}</textarea><span class="help muted">The cube's description: also shown under the cube's title in the workbench.</span></div>` : ""}
@@ -3711,7 +3713,7 @@ function renderAbout() {
       ${o.gold && o.archetypes ? `<p class="help muted" style="margin:0">Gold cards: the cube's cards whose colours are exactly each archetype's, as CubeCobra card images (<code>[[!Name|id]]</code> in a <code>&lt;&lt;…&gt;&gt;</code> row), gold first, then hybrid (like the rules' <code>c=scope -is:hybrid</code> and <code>is:hybrid</code>). CubeCobra draws the images itself: nothing to upload.</p>` : ""}
     </div>
     <div class="about-panes"><div class="about-prev desc-md">${md(text)}</div><textarea class="txt about-raw" readonly aria-label="Markdown for CubeCobra">${esc(text)}</textarea></div>
-    <div class="help muted" style="font-size:12px;padding:0 14px 12px">Built from the descriptions of the cube, the colours and the named archetypes. Edit them in the workbench, under each title.${o.numbers ? (cubeCobraId() ? " The “see on CubeCobra” links work after you upload the CSV with mechanic tags (Changes, Download CSV, then Replace with CSV on CubeCobra)." : " Add your CubeCobra cube id in Cube settings to also link each mechanic to your list on CubeCobra.") : ""}</div>
+    <div class="help muted" style="font-size:12px;padding:0 14px 12px">Built from the descriptions of the cube, the colours and the named archetypes. Edit them in the workbench, under each title.${o.numbers ? " Each “Scryfall” link opens exactly the cube cards counted; “candidates on Scryfall” searches the filter in your allowed sets." : ""}${o.numbers ? (cubeCobraId() ? " The “see on CubeCobra” links work after you upload the CSV with mechanic tags (Changes, Download CSV, then Replace with CSV on CubeCobra)." : " Add your CubeCobra cube id in Cube settings to also link each mechanic to your list on CubeCobra.") : ""}</div>
     ${saveRulesHtml()}</div>`;
   if (checkVal || checkOpen) { $("#checkTa").value = checkVal; $(".check-block").open = checkOpen; $("#checkOut").innerHTML = checkOut; }
 }
@@ -3909,12 +3911,7 @@ function renderFirstRun(step, payload, autoImport) {
   }
 }
 /** "https://cubecobra.com/cube/overview/abc?x" or "abc" → "abc". */
-function parseCubeId(text) {
-  const t = String(text || "").trim();
-  const m = t.match(/cubecobra\.com\/cube\/(?:[a-z]+\/)*?(?:list|overview|about|playtest|analysis|history|primer|records|blog|samplepack)\/([^/?#\s]+)/i) || t.match(/cubecobra\.com\/c\/([^/?#\s]+)/i);
-  if (m) return decodeURIComponent(m[1]);
-  return /^[A-Za-z0-9_-]+$/.test(t) ? t : null;
-}
+function parseCubeId(text) { return E.parseCubeCobraId(text); }
 /** Like CubeEngine.fetchCubeCobra, but keeps card names so unknown cards can be listed. */
 async function readCubeCobra(id) {
   const res = await fetch("https://cubecobra.com/cube/api/cubeJSON/" + encodeURIComponent(id));

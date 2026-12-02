@@ -11,6 +11,7 @@ import { evaluate, leftOutText, measureMechanic, memberOf, scopeCards, type Eval
 import { changelist, diff, exportCsv, mechanicTags, type CardStatus, type Diff } from "./export.ts";
 import { starUrl } from "./star-svg.ts";
 import { aboutMarkdown, type AboutOptions } from "./about.ts";
+import { parseCubeCobraId } from "./cubecobra.ts";
 import { matches, metricOf, type MatchContext } from "./filter.ts";
 import { applyXValue, configXValue } from "./mana-value.ts";
 import {
@@ -109,8 +110,9 @@ export interface PrintingOptions {
 export interface Settings { xValue: number }
 /** What the About for CubeCobra takes from the project: intro = the cube's description, first in the About;
  *  starImage = the http(s) address of the archetype star image ("" = none yet); starLink = use the cubewarden star
- *  link (starUrl) instead, drawn from the current archetypes. */
-export interface AboutSettings { intro: string; starImage: string; starLink: boolean }
+ *  link (starUrl) instead, drawn from the current archetypes; cubeId = the cube on CubeCobra ("" = unknown), for the
+ *  "see on CubeCobra" links (config.cube.cubeCobraId, else the id the project was imported with). */
+export interface AboutSettings { intro: string; starImage: string; starLink: boolean; cubeId: string }
 /** Parts of the About for CubeCobra, as the page's checkboxes. */
 export type AboutParts = Omit<AboutOptions, "cards" | "sets">;
 export interface PrintingSwitch { id: string; name: string; from: string; to: string }
@@ -529,13 +531,19 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
 
     /** The intro and star image address the About for CubeCobra uses. */
     aboutSettings(): AboutSettings {
-      return { intro: project.config.cube.description ?? "", starImage: project.config.cube.starImage ?? "", starLink: !!project.config.cube.starLink };
+      return { intro: project.config.cube.description ?? "", starImage: project.config.cube.starImage ?? "", starLink: !!project.config.cube.starLink, cubeId: cubeCobraId() ?? "" };
     },
 
     /** Changes the About's intro (the cube's description) or star image address ("" removes it; http(s) only). */
     setAboutSettings(input: Partial<AboutSettings>): AboutSettings {
       const url = input.starImage?.trim();
       if (url && !/^https?:\/\/\S+$/i.test(url)) throw new Error(`The star image needs an http(s) address, the only kind of image CubeCobra shows (got ${JSON.stringify(input.starImage)})`);
+      const cid = input.cubeId != null && String(input.cubeId).trim() ? parseCubeCobraId(String(input.cubeId)) : null;
+      if (input.cubeId != null && String(input.cubeId).trim() && !cid) throw new Error(`Not a CubeCobra cube id or link: ${JSON.stringify(input.cubeId)}`);
+      if (input.cubeId != null) {
+        if (cid) project.config.cube.cubeCobraId = cid;
+        else delete project.config.cube.cubeCobraId;
+      }
       if (input.intro !== undefined) project.config.cube.description = String(input.intro).trim();
       if (input.starImage !== undefined) {
         if (url) project.config.cube.starImage = url;
@@ -573,7 +581,7 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
     about(parts: AboutParts = {}): Promise<string> {
       if (Array.isArray(parts.showcase)) for (const id of parts.showcase)
         if (!(project.config.showcase || []).some((e) => e.id === id)) return Promise.reject(new Error(`Unknown showcase "${id}" (see showcase())`));
-      return aboutMarkdown(project.config, report(), { cubeId: project.cubeId ?? null, ...parts, cards: { ids: project.current, cardsById } });
+      return aboutMarkdown(project.config, report(), { ...parts, cubeId: parts.cubeId ?? cubeCobraId(), cards: { ids: project.current, cardsById } });
     },
 
     onChange(f: (p: Project) => void) {
@@ -581,6 +589,11 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       return () => listeners.delete(f);
     },
   };
+
+  /** The cube on CubeCobra: the one set in the project's settings (page: Cube settings), else the one imported. */
+  function cubeCobraId(): string | null {
+    return project.config.cube.cubeCobraId || project.cubeId || (project as Project & { source?: { id?: string } | null }).source?.id || null;
+  }
 
   /** An archetype's colours from any spelling ("bw", "W/B"): 2 to 5 of WUBRG, in WUBRG order. */
   function archetypeColors(text: string): string {

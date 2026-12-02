@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseFilter, toScryfall, type Mechanic } from "../src/index.ts";
+import { parseFilter, scryfallCards, toScryfall, type Mechanic } from "../src/index.ts";
+import { card } from "./fixtures/cards.ts";
 
 const mech = (id: string, filter: string, priority?: "primary" | "secondary"): Mechanic =>
   ({ id, name: id, priority, filter: parseFilter(filter) });
@@ -31,5 +32,23 @@ describe("opening a filter with member: on Scryfall", () => {
   it("does not loop on a mechanic that names itself", () => {
     const self = [mech("loop", "member:loop t:instant")];
     expect(q("member:loop", self).query).toBe("(t:instant)");
+  });
+});
+
+describe("opening exactly the counted cards on Scryfall", () => {
+  const qOf = (url: string) => new URL(url).searchParams.get("q");
+  it("searches each card by its exact name (the front face of a two-part card) in the set of its printing", () => {
+    const r = scryfallCards([card("a", { name: "Brute Force", set: "fdn" }), card("b", { name: "Bonecrusher Giant // Stomp", set: "eld" }), card("c", { name: "No Set", set: null })])!;
+    expect(r.query).toBe('(!"Brute Force" s:fdn) or (!"Bonecrusher Giant" s:eld) or !"No Set"');
+    expect(qOf(r.url)).toBe(r.query);
+    expect(scryfallCards([card("a", { name: "Brute Force", set: "fdn" })])!.query).toBe('!"Brute Force" s:fdn');
+    expect(scryfallCards([])).toBeNull();
+  });
+  it("keeps every card of a long list: 40 names in one link", () => {
+    const cards = Array.from({ length: 40 }, (_, i) => card(`x${i}`, { name: `Card With A Fairly Long Name Number ${i}`, set: "fdn" }));
+    const r = scryfallCards(cards)!;
+    expect(r.query.match(/!"/g)).toHaveLength(40);
+    expect(qOf(r.url)).toBe(r.query);
+    expect(r.query).toContain('(!"Card With A Fairly Long Name Number 39" s:fdn)');
   });
 });

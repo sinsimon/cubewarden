@@ -146,6 +146,15 @@ export async function fetchCubeCobra(id: string, known: Record<string, Card> = {
   return readCubeCobra(await res.json(), known);
 }
 
+/** A CubeCobra cube id from an id or any link to the cube (cubecobra.com/cube/list/<id>, /cube/overview/<id>, /c/<id>…),
+ *  or null when the text is neither. */
+export function parseCubeCobraId(text: string): string | null {
+  const t = String(text || "").trim();
+  const m = t.match(/cubecobra\.com\/cube\/(?:[a-z]+\/)*?(?:list|overview|about|playtest|analysis|history|primer|records|blog|samplepack)\/([^/?#\s]+)/i) || t.match(/cubecobra\.com\/c\/([^/?#\s]+)/i);
+  if (m) return decodeURIComponent(m[1]);
+  return /^[A-Za-z0-9_-]+$/.test(t) ? t : null;
+}
+
 /** Link to a CubeCobra cube list filtered with CubeCobra's own filter syntax (the "f" parameter). */
 export function cubeCobraListUrl(cubeId: string, filterText?: string): string {
   return `https://cubecobra.com/cube/list/${encodeURIComponent(cubeId)}` + (filterText ? "?f=" + encodeURIComponent(filterText) : "");

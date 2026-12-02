@@ -10,9 +10,9 @@ export { describeFilter } from "./describe.ts";
 export { isLinkedRule, linkedRule, linkedRules, mechanicOfRule, mechanicTarget, removeMechanic, saveMechanic, type MechanicTarget } from "./mechanic-target.ts";
 export { spellCosts, spellMvMatches, type SpellCost } from "./spell-costs.ts";
 export { applyXValue, configXValue, manaValue, withManaValue } from "./mana-value.ts";
-export { toScryfall, type ScryfallScope } from "./scryfall.ts";
+export { scryfallCards, toScryfall, type ScryfallScope } from "./scryfall.ts";
 export {
-  cardFromCubeCobra, cubeCobraListUrl, decodeRules, encodeRules, fetchCubeCobra, isHybridCost, readCubeCobra,
+  cardFromCubeCobra, cubeCobraListUrl, decodeRules, parseCubeCobraId, encodeRules, fetchCubeCobra, isHybridCost, readCubeCobra,
   type CubeCobraCube, type CubeCobraJson,
 } from "./cubecobra.ts";
 export { CARD_STATUSES, changelist, diff, exportCsv, mechanicTags, type CardStatus, type Diff } from "./export.ts";

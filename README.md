@@ -58,7 +58,9 @@ an optional intro, the archetype star as an image (the cubewarden star link, `ht
 drawn on the fly from the archetype names in the link with nothing stored; or download the PNG, upload it anywhere
 that gives an https address and paste the address: CubeCobra shows no other kind of image), each archetype's name and description, its gold and
 hybrid cards as CubeCobra card images (`[[!Name|id]]`, nothing to upload), optionally each mechanic's current count
-with links to CubeCobra and Scryfall (searched in the sets your "every card" set rule allows), and a "Made with
+with links to your cube on CubeCobra (filtered by the tag the CSV gives those cards; the cube id comes from the
+import or Cube settings) and to exactly the counted cards on Scryfall (by name, in the set of their printing), plus,
+on request, "candidates on Scryfall" (the filter searched in the sets your "every card" set rule allows), and a "Made with
 cubewarden" link, each part a checkbox (`cubewarden about --star --gold --no-footer` on the command line).
 A showcase section shows a kind of card from the cube as a row of card images, such as the sweepers or the combat
 tricks: give it a name and a filter read over the whole cube (`otag:sweeper`), or pick mechanics and rules you already
