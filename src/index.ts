@@ -32,5 +32,6 @@ export { exportStarSvg, parseStarQuery, starArchetypes, starUrl, StarQueryError,
 export { textWidth } from "./text-width.ts";
 export { chordBadgeT, compactName, enemyLabel, fitLines, fitName, type ChordLabel, type StarGeometry } from "./star.ts";
 export { addCardsScope, cardTableView, type CardTableView, type ShowCards } from "./card-table.ts";
+export { descriptionHolder, editsScope, saveDescriptionEdit, startDescriptionEdit, type DescriptionEdit } from "./description-edit.ts";
 export { ATA_EARLY_FLAG, ATA_LATE_FLAG, ATA_LATE_MIN_ATA, WR_LOW_GAMES, WR_WARNING_LABEL, wrWarnings, wrWarningText, type WrWarning } from "./wr-warnings.ts";
 export { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrInArchetype, type ArchetypeWr, type RankedArchetypeWr } from "./archetype-wr.ts";

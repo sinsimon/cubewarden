@@ -94,7 +94,7 @@ export interface RuleInput { id: string; name?: string; scope?: string; priority
 export interface MechanicInput { id: string; name?: string; scope?: string; priority?: "primary" | "secondary"; text?: string }
 /** An archetype as plain data: mechanics = its mechanic ids, rules = the ids of the rules scoped to it. */
 export interface ArchetypeLine { id: string; name: string; colors: string; description: string; mechanics: string[]; rules: string[] }
-export interface ArchetypeInput { id: string; name?: string; colors?: string; description?: string }
+export interface ArchetypeInput { id: string; name?: string | null; colors?: string | null; description?: string | null }
 export interface Changes { add?: string[]; remove?: string[]; /** Put the removed cards in the maybeboard. */ toMaybeboard?: boolean }
 export interface PrintingOptions {
   id: string; name: string; board: "cube" | "maybeboard";
@@ -465,11 +465,12 @@ export function createWorkspace(project: Project, cardsById: Record<string, Card
       const old = project.config.archetypes.find((x) => x.id === input.id);
       if (!old) {
         if (!input.id || slug(input.id) !== input.id) throw new Error(`Archetype id "${input.id}": use lower-case letters, digits and dashes (e.g. wb-control)`);
-        if (input.colors === undefined) throw new Error(`New archetype "${input.id}" needs colours (2 to 5 of W, U, B, R, G)`);
+        if (input.colors == null) throw new Error(`New archetype "${input.id}" needs colours (2 to 5 of W, U, B, R, G)`);
       }
-      const colors = input.colors !== undefined ? archetypeColors(input.colors) : old!.colors;
-      const name = input.name !== undefined ? input.name.trim() : old?.name ?? "";
-      const description = input.description !== undefined ? input.description : old?.description ?? "";
+      // A field left out or null (as some tool callers send unset arguments) keeps its value; "" clears a name or notes.
+      const colors = input.colors != null ? archetypeColors(input.colors) : old!.colors;
+      const name = input.name != null ? String(input.name).trim() : old?.name ?? "";
+      const description = input.description != null ? String(input.description) : old?.description ?? "";
       if (old) Object.assign(old, { name, colors, description });
       else project.config.archetypes.push({ id: input.id, name, colors, description, mechanics: [] });
       notify();

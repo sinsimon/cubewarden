@@ -31,6 +31,7 @@ import { filterToText, parseFilter, parseRule, ruleToText } from "./syntax.ts";
 import { SYNTAX_HELP } from "./syntax-help.ts";
 import { chordBadgeT, compactName, enemyLabel, fitName } from "./star.ts";
 import { addCardsScope, cardTableView } from "./card-table.ts";
+import { descriptionHolder, editsScope, saveDescriptionEdit, startDescriptionEdit } from "./description-edit.ts";
 import { archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES } from "./archetype-wr.ts";
 import { WR_WARNING_LABEL, wrWarnings, wrWarningText } from "./wr-warnings.ts";
 import { createWorkspace, cubeAllows, sortCards, type AboutParts, type Project, type SearchSource, type SortKey } from "./workspace.ts";
@@ -102,6 +103,7 @@ W.CubeEngine = {
   CARD_STATUSES, exportStarSvg, starArchetypes, starUrl, chordBadgeT, enemyLabel, compactName, fitName, goldCards, goldLines, cardImageRow, starImageLine, FOOTER, SITE_URL, addCardsScope, cardTableView, applyXValue, configXValue, archetypeWrRanks, archetypeWrText, WR_ARCHETYPE_LOW_GAMES, wrWarnings, wrWarningText, WR_WARNING_LABEL, leftOutText, leftOutReasons, averageOf, PROVISIONAL_SHARE,
   allowedSets, allowedPrinting, basePrinting, choosePrinting, printingChanges, printingIssues, printingLabel, printingsOf, showPrintings,
   learnPrinting, scryfallPrinting,
+  descriptionHolder, startDescriptionEdit, editsScope, saveDescriptionEdit,
 };
 
 /** Hosted page: assemble the card data before the page's own scripts run. */

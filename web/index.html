@@ -1474,32 +1474,33 @@ function colorScopeDesc(code) {
 }
 const LIGHT = { ok: "var(--ok)", near: "var(--near)", warn: "var(--near)", fail: "var(--fail)", none: "var(--ink-3)", nodata: "var(--nodata)", error: "var(--error)" };
 /* ---- scope descriptions (inline, markdown) ---- */
-let descEditing = false;
-function descHolder(sc) {
-  if (sc.kind === "cube") return S.config.cube;
-  if (sc.kind === "color") return S.config.colors.find((c) => c.code === sc.color);
-  if (sc.kind === "archetype") return archOf(sc);
-  return null;
-}
+// The text being written and the scope it belongs to (E.startDescriptionEdit). The header is redrawn while the person
+// writes (an agent's change, a reference cube loading, a draft preview): the editor keeps this text, and Save writes
+// it to that scope, never an empty box to whatever scope is shown.
+let descEdit = null;
 function descHtml(sc) {
-  const hd = descHolder(sc); if (!hd) return "";
-  if (descEditing) return `<div class="desc editing"><textarea class="txt" id="descTa" rows="4" aria-label="Description" placeholder="A short description. Markdown works: **bold**, *italic*, - lists, {W}{U} mana symbols."></textarea><div class="row" style="margin-top:6px"><vaadin-button theme="primary small" data-act="desc-save">Save <kbd>⌘↵</kbd></vaadin-button><vaadin-button theme="small" data-act="desc-cancel">Cancel</vaadin-button><span class="help muted" style="font-size:12px">Markdown: **bold**, *italic*, - lists, {W}{U}</span></div></div>`;
+  const hd = E.descriptionHolder(S.config, sc); if (!hd) return "";
+  if (E.editsScope(descEdit, sc)) return `<div class="desc editing"><textarea class="txt" id="descTa" rows="4" aria-label="Description" placeholder="A short description. Markdown works: **bold**, *italic*, - lists, {W}{U} mana symbols.">${esc(descEdit.text)}</textarea><div class="row" style="margin-top:6px"><vaadin-button theme="primary small" data-act="desc-save">Save <kbd>⌘↵</kbd></vaadin-button><vaadin-button theme="small" data-act="desc-cancel">Cancel</vaadin-button><span class="help muted" style="font-size:12px">Markdown: **bold**, *italic*, - lists, {W}{U}</span></div></div>`;
   const t = (hd.description || "").trim();
   return `<div class="desc ${t ? "" : "empty"}" data-act="edit-desc" role="button" tabindex="0" aria-label="${t ? "Description, press Enter to edit" : "Add a description"}">${t ? md(t) : "Add a description…"}</div>`;
 }
-function startDescEdit() {
-  descEditing = true; renderHead();
-  const ta = $("#descTa"); const hd = descHolder(U.scope);
-  ta.value = (hd && hd.description) || ""; ta.focus();
-  ta.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveDesc(); }
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); descEditing = false; renderHead(); }
-  });
+/** The description box: left alone while its editor is open on this scope, so a redraw keeps the focus and the caret. */
+function renderDesc(sc) {
+  if (descEdit && !E.editsScope(descEdit, sc)) descEdit = null; // the scope changed: the edit is dropped, as with Cancel
+  const box = $("#descBox");
+  if (descEdit && box.querySelector("#descTa")) return;
+  box.innerHTML = descHtml(sc);
 }
+function startDescEdit() {
+  descEdit = E.startDescriptionEdit(S.config, U.scope); renderHead();
+  const ta = $("#descTa"); if (ta) ta.focus();
+}
+function cancelDesc() { descEdit = null; renderHead(); }
 function saveDesc() {
-  const ta = $("#descTa"), hd = descHolder(U.scope);
-  if (ta && hd) hd.description = ta.value.trim();
-  descEditing = false; save(); renderHead(); toast("Description saved");
+  const edit = descEdit; if (!edit) return;
+  pushUndo("edit description");
+  if (!E.saveDescriptionEdit(S.config, edit)) undoStack.pop();
+  descEdit = null; save(); renderHead(); toast("Description saved", undo);
   if (U.view === "overview") renderOverview();
 }
 /* ---- shared rules: per-scope breakdown ---- */
@@ -1618,7 +1619,7 @@ function renderHead() {
   // The All cards tab gets its own Add cards, as a rule or mechanic does in its panel: it searches this scope.
   if (!U.sel && !isShared(sc)) acts = `<vaadin-button theme="small primary" data-act="add-here" title="Search cards outside the cube in ${esc(scopeName(sc))}">Add cards</vaadin-button>` + acts;
   $("#titleRow").innerHTML = `<h1>${title}</h1>${countsBadge(sc)}<span class="acts">${acts}</span>`;
-  $("#descBox").innerHTML = descHtml(sc);
+  renderDesc(sc);
   const s = statsFor(sr.cards, "wrDelta");
   $("#metaRow").innerHTML = `<span>${meta}</span><span><b>${sr.cards.length}</b> cards</span>${isShared(sc) ? "" : `<span>${wrPair(s.avg, s.avgRaw, true)}</span><span class="hide-sm" title="${esc(TIP.noData)}"><b>${s.noData}</b> without 17Lands data</span><span title="${esc(TIP.creNon)}"><b>${s.cre} / ${s.non}</b> creatures / non</span>${curveBlock(s)}`}`;
   renderTabs(sc);
@@ -2163,7 +2164,7 @@ function renderAll() {
 }
 function setScope(sc) {
   if (draft && !sameScope(sc, draft.view)) { cancelDraft(); toast("Edit discarded"); }
-  if (!sameScope(sc, U.scope)) { U.scope = sc; U.sel = null; U.show = "all"; selected.clear(); anchor = null; focusId = null; descEditing = false; }
+  if (!sameScope(sc, U.scope)) { U.scope = sc; U.sel = null; U.show = "all"; selected.clear(); anchor = null; focusId = null; descEdit = null; }
   U.view = "work"; save(); renderAll();
 }
 function setSel(sel) {
@@ -2183,8 +2184,8 @@ function headClick(e) {
   const g = e.target.closest("[data-goscope]");
   if (g) { setScope(parseScopeKey(g.dataset.goscope)); setSel({ kind: "rule", id: g.dataset.gorule }); return; }
   const da = e.target.closest('[data-act="desc-save"],[data-act="desc-cancel"]');
-  if (da) { if (da.dataset.act === "desc-save") saveDesc(); else { descEditing = false; renderHead(); } return; }
-  if (descEditing && e.target.closest(".desc")) return;
+  if (da) { if (da.dataset.act === "desc-save") saveDesc(); else cancelDesc(); return; }
+  if (descEdit && e.target.closest(".desc")) return;
   const l = e.target.closest("[data-sel]");
   if (l) { const [k, id] = l.dataset.sel.split(/:(.*)/s); const same = U.sel && U.sel.kind === k && U.sel.id === id; setSel(same ? null : { kind: k, id }); return; }
   const a = e.target.closest("[data-act]");
@@ -2194,7 +2195,13 @@ function headClick(e) {
 headSkeleton();
 $("#shead").addEventListener("click", headClick);
 $("#rulepanel").addEventListener("click", headClick);
-$("#shead").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.matches(".desc[data-act]")) { e.preventDefault(); startDescEdit(); } });
+$("#shead").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.matches(".desc[data-act]")) { e.preventDefault(); startDescEdit(); return; }
+  if (e.target.id !== "descTa") return;
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); saveDesc(); }
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancelDesc(); }
+});
+$("#shead").addEventListener("input", (e) => { if (e.target.id === "descTa" && descEdit) descEdit.text = e.target.value; });
 $("#layoutSeg").addEventListener("click", (e) => { const b = e.target.closest("[data-layout]"); if (b) { U.layout = b.dataset.layout; save(); renderTable(); } });
 function gridCols() { const g = $("#cardgrid"); return Math.max(1, getComputedStyle(g).gridTemplateColumns.split(" ").length); }
 $("#actionbar").addEventListener("click", (e) => {
@@ -3273,11 +3280,15 @@ function openArchModal(a) {
   drawTog();
   const desc = h("textarea", { class: "txt", rows: "3" }); desc.value = w.description; desc.addEventListener("input", () => (w.description = desc.value));
   saveBtn.addEventListener("click", () => {
+    // The archetype as it is now: an undo or a saved rule while the dialog was open replaces the config's objects.
+    const live = isNew ? null : S.config.archetypes.find((x) => x.id === a.id);
+    if (!isNew && !live) { closeModal(); toast("This archetype no longer exists"); return; }
+    pushUndo(isNew ? "create archetype" : "edit archetype");
     if (isNew) {
       let id = E.slug(w.name) || w.colors.toLowerCase(); if (S.config.archetypes.some((x) => x.id === id)) id = uid(id);
       S.config.archetypes.push({ id, name: w.name.trim(), colors: w.colors, description: w.description, mechanics: [] });
       U.scope = { kind: "archetype", id }; U.sel = null; selected.clear();
-    } else Object.assign(a, { name: w.name.trim(), colors: w.colors, description: w.description });
+    } else Object.assign(live, { name: w.name.trim(), colors: w.colors, description: w.description });
     closeModal(); U.view = "work"; save(); recompute(); renderAll();
     toast(isNew ? `Created archetype ${archLabel(S.config.archetypes[S.config.archetypes.length - 1])}. Add its mechanics next.` : "Saved archetype");
   });
@@ -3285,6 +3296,7 @@ function openArchModal(a) {
     const b = e.currentTarget;
     const nRules = S.config.rules.filter((r) => r.scope.kind === "archetype" && r.scope.id === a.id).length;
     if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = `Delete with ${a.mechanics.length} mechanics and ${nRules} rules`; return; }
+    pushUndo("delete archetype " + archLabel(a));
     S.config.archetypes = S.config.archetypes.filter((x) => x.id !== a.id);
     S.config.rules = S.config.rules.filter((r) => !(r.scope.kind === "archetype" && r.scope.id === a.id));
     U.scope = { kind: "cube" }; U.sel = null; closeModal(); save(); recompute(); renderAll(); toast("Deleted archetype " + archLabel(a));

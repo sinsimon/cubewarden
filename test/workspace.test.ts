@@ -390,6 +390,13 @@ describe("archetypes", () => {
     w.setArchetype({ id: "wu", description: "" });
     expect(w.archetypes()[0].description).toBe("");
   });
+  it("keeps the fields a caller sends as null, as some tool callers send unset arguments", () => {
+    const w = ws();
+    w.setArchetype({ id: "wu", description: "Fliers and tokens." });
+    w.setArchetype({ id: "wu", name: "Azorius Skies", colors: null, description: null });
+    expect(w.archetypes()[0]).toMatchObject({ name: "Azorius Skies", colors: "WU", description: "Fliers and tokens." });
+    expect(() => w.setArchetype({ id: "gr", name: "Gruul", colors: null })).toThrowError(/New archetype "gr" needs colours/);
+  });
   it("creates an archetype from a new id, with no mechanics yet; a rule can then be scoped to it", () => {
     const w = ws();
     expect(w.setArchetype({ id: "wb-control", name: "Orzhov Control", colors: "W/B", description: "Removal first." })).toEqual({
